@@ -26,10 +26,10 @@ export const columns: ColumnDef<AssetValueTableRow>[] = [
     },
   },
   {
-    accessorKey: "capitalCost",
-    header: "Modal",
+    accessorKey: "purchasePrice",
+    header: "Harga Beli",
     cell: ({ row }) => {
-      const amount = parseFloat(row.getValue("capitalCost"));
+      const amount = row.getValue<number>("purchasePrice");
       const formatted = new Intl.NumberFormat("id-ID", {
         style: "currency",
         currency: "IDR",

@@ -669,9 +669,9 @@ export const reportRepository = {
       .select({
         itemName: stocks.name,
         quantity: stocks.ending_stock,
-        capitalCost: stocks.capital_cost,
+        purchasePrice: stocks.product_price,
         totalValue:
-          sql<number>`${stocks.ending_stock} * ${stocks.capital_cost}`.mapWith(
+          sql<number>`${stocks.ending_stock} * ${stocks.product_price}`.mapWith(
             Number,
           ),
       })

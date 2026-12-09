@@ -3,7 +3,7 @@ import AssetValueContent from "./_components/AssetValueContent";
 
 export const metadata = {
   title: "Nilai Aset",
-  description: "Laporan total nilai aset berdasarkan stok dan harga modal.",
+  description: "Laporan total nilai aset berdasarkan stok dan harga beli.",
 };
 
 export default function AssetValuePage() {

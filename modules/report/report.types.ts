@@ -103,7 +103,7 @@ export interface DashboardSnapshot {
 export interface AssetValueTableRow {
   itemName: string;
   quantity: number;
-  capitalCost: number;
+  purchasePrice: number;
   totalValue: number;
 }
 

@@ -58,7 +58,7 @@ export default function AssetValueContent() {
             {formatCurrency(data?.grandTotalAssetValue ?? 0)}
           </div>
           <p className="mt-2 text-sm font-medium opacity-70">
-            Total nilai dari {data?.items.length ?? 0} item barang (Qty × Modal)
+            Total nilai dari {data?.items.length ?? 0} item barang (Qty × Harga Beli)
           </p>
         </CardContent>
       </Card>
