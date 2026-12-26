@@ -36,7 +36,6 @@ export default function StockComboboxField({
         <Field data-invalid={fieldState.invalid}>
           <FieldLabel>{label}</FieldLabel>
           <Combobox
-            autoHighlight
             items={items}
             value={items.find((item) => item.id === field.value) ?? null}
             itemToStringLabel={(item: StockItem) => item.name}

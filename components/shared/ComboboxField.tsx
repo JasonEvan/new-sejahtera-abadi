@@ -43,11 +43,11 @@ export default function ComboboxField({
             <FieldLabel>{label}</FieldLabel>
             <Combobox
               items={items}
-              value={selectedItem ? selectedItem.name : ""}
-              onValueChange={(value) => {
-                const selected = items.find((item) => item.name === value);
-                if (selected) {
-                  field.onChange(selected.id);
+              value={selectedItem ?? null}
+              itemToStringLabel={(item) => item.name}
+              onValueChange={(item) => {
+                if (item) {
+                  field.onChange(item.id);
                 }
               }}
             >
@@ -68,7 +68,7 @@ export default function ComboboxField({
                   {(item) => (
                     <ComboboxItem
                       key={item.id}
-                      value={item.name}
+                      value={item}
                       className={
                         isInDialog ? "cursor-pointer pointer-events-auto" : ""
                       }
