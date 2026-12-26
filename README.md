@@ -58,7 +58,8 @@ Pada formulir penjualan dan edit penjualan, pilihan barang muncul di bawah field
 
 ### Prerequisites
 
-- Node.js 20+ 
+- Node.js 20.9+
+- [pnpm](https://pnpm.io/installation) (use the version pinned in `package.json`)
 - PostgreSQL database
 
 ### Installation
@@ -71,7 +72,7 @@ Pada formulir penjualan dan edit penjualan, pilihan barang muncul di bawah field
 
 2. **Install dependencies:**
    ```bash
-   npm install
+   pnpm install --frozen-lockfile
    ```
 
 3. **Environment Setup:**
@@ -87,18 +88,18 @@ Pada formulir penjualan dan edit penjualan, pilihan barang muncul di bawah field
 4. **Database Setup:**
    Generate and run migrations:
    ```bash
-   npm run db:generate
-   npm run db:migrate
+   pnpm db:generate
+   pnpm db:migrate
    ```
 
 5. **Seed Initial Data:**
    ```bash
-   npm run db:seed
+   pnpm db:seed
    ```
 
 6. **Run the development server:**
    ```bash
-   npm run dev
+   pnpm dev
    ```
 
 Open [http://localhost:3000](http://localhost:3000) to see the application.
@@ -152,7 +153,7 @@ Both the yearly cutoff preview and execution require `system.cutoff`.
 
 Run the test suite:
 ```bash
-npm test
+pnpm test
 ```
 
 ## 📝 License
