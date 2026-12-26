@@ -4,6 +4,16 @@ import { requireJwtSecret } from "./lib/jwt-secret";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Serwist's Turbopack route uses the native esbuild binary.
+  serverExternalPackages: ["esbuild"],
+  async headers() {
+    return [
+      {
+        source: "/serwist/sw.js",
+        headers: [{ key: "Cache-Control", value: "no-cache" }],
+      },
+    ];
+  },
   // @ts-expect-error - This is a valid property in Next.js, but TypeScript doesn't recognize it yet.
   eslint: {
     ignoreDuringBuilds: true,
