@@ -4,6 +4,7 @@ import { Poppins } from "next/font/google";
 import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import QueryProvider from "@/components/providers/QueryProvider";
+import PwaInstallToast from "@/components/providers/PwaInstallToast";
 import { Toaster } from "sonner";
 import DialogProvider from "@/components/providers/DialogProvider";
 import AlertDialogProvider from "@/components/providers/AlertDialogProvider";
@@ -56,6 +57,7 @@ export default function RootLayout({
             <DialogProvider />
             <AlertDialogProvider />
           </QueryProvider>
+          {process.env.NODE_ENV === "production" && <PwaInstallToast />}
           <Toaster />
         </ThemeProvider>
       </body>
