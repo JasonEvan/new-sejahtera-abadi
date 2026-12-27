@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  ComposerAddAttachment,
-  ComposerAttachments,
-  UserMessageAttachments,
-} from "@/components/assistant-ui/elements/attachment.aui";
+import { UserMessageAttachments } from "@/components/assistant-ui/elements/attachment.aui";
 import { File, getFileHref } from "@/components/assistant-ui/elements/file";
 import { ThreadFollowupSuggestions } from "@/components/assistant-ui/elements/follow-up-suggestions.aui";
 import { Image as MessageImage } from "@/components/assistant-ui/elements/image";
@@ -49,6 +45,7 @@ import {
 } from "@assistant-ui/react";
 import {
   ArrowDownIcon,
+  ArrowUpRightIcon,
   ArrowUpIcon,
   AudioLinesIcon,
   CheckIcon,
@@ -102,7 +99,7 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
   const interrupted = Number(interruptedStr);
   const failed = Number(failedStr);
   const count = group.indices.length;
-  const baseLabel = `${count} tool ${count === 1 ? "call" : "calls"}`;
+  const baseLabel = `${count} akses data`;
   const label =
     interrupted > 0 || failed > 0 ? (
       <>
@@ -114,7 +111,7 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
               data-slot="tool-group-trigger-interrupted"
               className="text-amber-600 dark:text-amber-400"
             >
-              {interrupted} interrupted
+              {interrupted} terputus
             </span>
           </>
         )}
@@ -125,7 +122,7 @@ const DefaultToolGroup: FC<PropsWithChildren<{ group: ThreadGroupPart }>> = ({
               data-slot="tool-group-trigger-failed"
               className="text-destructive"
             >
-              {failed} failed
+              {failed} gagal
             </span>
           </>
         )}
@@ -524,7 +521,7 @@ const ThreadScrollToBottom: FC = () => {
   return (
     <ThreadPrimitive.ScrollToBottom asChild>
       <TooltipIconButton
-        tooltip="Scroll to bottom"
+        tooltip="Gulir ke bawah"
         variant="outline"
         className="aui-thread-scroll-to-bottom dark:border-border dark:bg-background dark:hover:bg-accent absolute -top-12 z-10 self-center rounded-full p-4 disabled:invisible"
       >
@@ -546,7 +543,7 @@ const ThreadWelcome: FC = () => {
 
 const ThreadSuggestions: FC = () => {
   return (
-    <div className="aui-thread-welcome-suggestions flex w-full flex-col empty:hidden">
+    <div className="aui-thread-welcome-suggestions grid w-full grid-cols-1 gap-2 empty:hidden sm:grid-cols-2">
       <ThreadPrimitive.Suggestions>
         {() => <ThreadSuggestionItem />}
       </ThreadPrimitive.Suggestions>
@@ -560,17 +557,15 @@ const ThreadSuggestionItem: FC = () => {
       <SuggestionPrimitive.Trigger send asChild>
         <button
           type="button"
-          className="aui-thread-welcome-suggestion group hover:bg-foreground/[0.03] focus-visible:ring-ring/50 flex w-full items-baseline gap-2.5 rounded-md px-2 py-2 text-start text-sm transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
+          className="aui-thread-welcome-suggestion group hover:bg-accent/60 focus-visible:ring-ring/50 flex w-full items-start gap-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5 text-start text-sm transition-colors outline-none focus-visible:ring-1 motion-reduce:transition-none"
         >
-          <span
+          <ArrowUpRightIcon
             aria-hidden
-            className="text-muted-foreground/60 group-hover:text-foreground font-mono text-xs transition-colors motion-reduce:transition-none"
-          >
-            {">"}
-          </span>
-          <span className="min-w-0 flex-1 truncate">
-            <SuggestionPrimitive.Title className="aui-thread-welcome-suggestion-text-1 text-foreground" />{" "}
-            <SuggestionPrimitive.Description className="aui-thread-welcome-suggestion-text-2 text-muted-foreground empty:hidden" />
+            className="text-muted-foreground/60 group-hover:text-foreground mt-0.5 size-3.5 shrink-0 transition-colors"
+          />
+          <span className="min-w-0 flex-1">
+            <SuggestionPrimitive.Title className="aui-thread-welcome-suggestion-text-1 text-foreground block text-sm font-medium" />
+            <SuggestionPrimitive.Description className="aui-thread-welcome-suggestion-text-2 text-muted-foreground mt-0.5 block text-xs empty:hidden" />
           </span>
         </button>
       </SuggestionPrimitive.Trigger>
@@ -581,23 +576,20 @@ const ThreadSuggestionItem: FC = () => {
 const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
   return (
     <ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
-      <ComposerPrimitive.AttachmentDropzone asChild>
-        <div
-          data-slot="aui_composer-shell"
-          className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]"
-        >
-          <ComposerAttachments />
-          <ComposerPrimitive.Input
-            placeholder="Send a message..."
-            className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
-            rows={1}
-            autoFocus={autoFocus}
-            enterKeyHint="send"
-            aria-label="Message input"
-          />
-          <ComposerAction />
-        </div>
-      </ComposerPrimitive.AttachmentDropzone>
+      <div
+        data-slot="aui_composer-shell"
+        className="border-foreground/10 focus-within:border-foreground/25 flex w-full cursor-text flex-col gap-2 rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color]"
+      >
+        <ComposerPrimitive.Input
+          placeholder="Tanyakan data bisnis..."
+          className="aui-composer-input caret-primary placeholder:text-muted-foreground/60 max-h-48 min-h-10 w-full resize-none bg-transparent px-2.5 py-1 text-base leading-6 outline-none"
+          rows={1}
+          autoFocus={autoFocus}
+          enterKeyHint="send"
+          aria-label="Pesan untuk AI Analyst"
+        />
+        <ComposerAction />
+      </div>
     </ComposerPrimitive.Root>
   );
 };
@@ -613,13 +605,10 @@ const ComposerAction: FC = () => {
 
   return (
     <div className="aui-composer-action-wrapper relative flex items-center justify-between">
-      {ComposerExtra ? (
+      {ComposerExtra && (
         <div className="aui-composer-action-start flex items-center gap-1.5">
-          <ComposerAddAttachment />
           <ComposerExtra />
         </div>
-      ) : (
-        <ComposerAddAttachment />
       )}
       <div className="flex items-center gap-1.5">
         <AuiIf condition={(s) => s.thread.capabilities.dictation}>
@@ -664,13 +653,13 @@ const ComposerAction: FC = () => {
         >
           <ComposerPrimitive.Send asChild>
             <TooltipIconButton
-              tooltip="Send message"
+              tooltip="Kirim pesan"
               side="bottom"
               type="button"
               variant="default"
               size="icon"
               className="aui-composer-send size-7 rounded-full"
-              aria-label="Send message"
+              aria-label="Kirim pesan"
             >
               <ArrowUpIcon className="aui-composer-send-icon size-4" />
             </TooltipIconButton>
@@ -704,7 +693,7 @@ const ComposerAction: FC = () => {
               variant="default"
               size="icon"
               className="aui-composer-cancel size-7 rounded-full"
-              aria-label={isSending ? "Cancel sending" : "Stop generating"}
+              aria-label={isSending ? "Batalkan pengiriman" : "Hentikan"}
             >
               <SquareIcon className="aui-composer-cancel-icon size-3.5 fill-current" />
             </Button>
@@ -729,7 +718,7 @@ const MessageError: FC = () => {
             className="h-7 gap-1.5 disabled:hidden"
           >
             <RefreshCwIcon className="size-3.5" />
-            Refresh
+            Coba lagi
           </Button>
         </ActionBarPrimitive.RefreshRun>
         <AuiIf
@@ -744,7 +733,7 @@ const MessageError: FC = () => {
               className="h-7 gap-1.5 border-amber-500/40 bg-transparent hover:bg-amber-500/15 disabled:hidden dark:border-amber-400/30"
             >
               <PlayIcon className="size-3.5" />
-              Resume
+              Lanjutkan
             </Button>
           </ActionBarPrimitive.Resume>
         </AuiIf>
