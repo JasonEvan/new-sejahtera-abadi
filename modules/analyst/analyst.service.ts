@@ -1,0 +1,470 @@
+import { AppError } from "@/lib/errors";
+import type {
+  ClientPayablesTableRow,
+  ClientReceivablesTableRow,
+  InventoryLedgerTableRow,
+  ProfitTableRow,
+} from "@/modules/report/report.types";
+import { reportService } from "@/modules/report/report.service";
+import { DEFAULT_ANALYST_TIMEZONE } from "./analyst.context";
+import { analystRepository } from "./analyst.repository";
+import {
+  AssetValueInput,
+  ClientMatch,
+  DateRangeInput,
+  InventoryLedgerInput,
+  OutstandingInput,
+  ProfitReportInput,
+  SalesGroupBy,
+  SalesReportInput,
+  SalesReportRow,
+  StockLevelsInput,
+} from "./analyst.types";
+import {
+  clampLimit,
+  DEFAULT_TOOL_LIMIT,
+  LOW_STOCK_THRESHOLD,
+  normalizeDisplayDate,
+  resolveDateRange,
+} from "./analyst.validation";
+
+type OutstandingKind = "receivable" | "payable";
+
+interface ClientOutstandingRow {
+  invoiceNumber: string;
+  invoiceDate: string | null;
+  invoiceValue: number;
+  paidAmount: number;
+  balanceDue: number;
+  paymentDates: string[];
+}
+
+const GROUP_BY_BASIS: Record<SalesGroupBy, string> = {
+  client: "invoicedAmount memakai nilai faktur (setelah diskon faktur).",
+  stock:
+    "revenue memakai total_price baris (sebelum diskon faktur); qtySold dalam satuan barang.",
+  salesperson:
+    "revenue memakai total_price baris (sebelum diskon faktur); hanya baris yang memiliki salesperson.",
+};
+
+function groupOutstandingRows(
+  rows: Array<ClientReceivablesTableRow | ClientPayablesTableRow>,
+): ClientOutstandingRow[] {
+  const byInvoice = new Map<string, ClientOutstandingRow>();
+
+  for (const row of rows) {
+    const existing = byInvoice.get(row.invoice_number);
+    const paymentDate = normalizeDisplayDate(row.payment_date);
+
+    if (!existing) {
+      byInvoice.set(row.invoice_number, {
+        invoiceNumber: row.invoice_number,
+        invoiceDate: normalizeDisplayDate(row.invoice_date),
+        invoiceValue: row.invoice_value,
+        paidAmount: row.paid_amount,
+        balanceDue: row.balance_due,
+        paymentDates: paymentDate ? [paymentDate] : [],
+      });
+      continue;
+    }
+
+    existing.paidAmount += row.paid_amount;
+    if (paymentDate) existing.paymentDates.push(paymentDate);
+  }
+
+  return Array.from(byInvoice.values());
+}
+
+async function resolveClient(
+  clientName: string,
+  clientCity?: string,
+): Promise<{ client: ClientMatch } | { matches: ClientMatch[] }> {
+  const matches = await analystRepository.findClientsByName(
+    clientName,
+    clientCity,
+    5,
+  );
+
+  if (matches.length === 0) {
+    return { matches: [] };
+  }
+
+  if (matches.length === 1) {
+    return { client: matches[0] };
+  }
+
+  const exactMatches = matches.filter(
+    (match) =>
+      match.name.toLowerCase() === clientName.trim().toLowerCase() &&
+      (!clientCity ||
+        match.city.toLowerCase() === clientCity.trim().toLowerCase()),
+  );
+
+  if (exactMatches.length === 1) {
+    return { client: exactMatches[0] };
+  }
+
+  return { matches };
+}
+
+async function getOutstanding(
+  kind: OutstandingKind,
+  input: OutstandingInput,
+) {
+  const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
+  const includePaid = Boolean(input.includePaid);
+  const clientName = input.clientName?.trim();
+  const clientCity = input.clientCity?.trim();
+
+  if (clientName) {
+    const resolved = await resolveClient(clientName, clientCity);
+    if ("matches" in resolved) {
+      return {
+        found: false,
+        ambiguous: resolved.matches.length > 1,
+        query: { clientName, clientCity: clientCity ?? null },
+        matches: resolved.matches,
+        message:
+          resolved.matches.length === 0
+            ? "Client tidak ditemukan."
+            : "Lebih dari satu client cocok. Minta user menyebutkan kota atau nama lengkap.",
+      };
+    }
+
+    const { client } = resolved;
+    const rows =
+      kind === "receivable"
+        ? await reportService.getReceivablesByClient(client.id)
+        : await reportService.getPayablesByClient(client.id);
+
+    const detailRows = rows.filter((row) => row.invoice_number !== "TOTAL");
+    const grouped = groupOutstandingRows(detailRows);
+    const filtered = grouped
+      .filter((row) => includePaid || row.balanceDue > 0)
+      .sort((a, b) => b.balanceDue - a.balanceDue);
+    const selected = filtered.slice(0, limit);
+    const summary = filtered.reduce(
+      (acc, row) => ({
+        invoiceCount: acc.invoiceCount + 1,
+        totalInvoiceValue: acc.totalInvoiceValue + row.invoiceValue,
+        totalPaidAmount: acc.totalPaidAmount + row.paidAmount,
+        outstandingBalance: acc.outstandingBalance + row.balanceDue,
+      }),
+      {
+        invoiceCount: 0,
+        totalInvoiceValue: 0,
+        totalPaidAmount: 0,
+        outstandingBalance: 0,
+      },
+    );
+
+    return {
+      found: true,
+      client: { name: client.name, city: client.city },
+      includesPaid: includePaid,
+      summary,
+      rows: selected,
+      truncated: filtered.length > limit,
+      limit,
+    };
+  }
+
+  const allRows =
+    kind === "receivable"
+      ? await reportService.getAllReceivables()
+      : await reportService.getAllPayables();
+  const dataRows = allRows
+    .filter((row) => row.name !== "TOTAL")
+    .map((row) => ({
+      name: row.name,
+      invoiceValue: row.invoice_value,
+      paidAmount: row.paid_amount,
+      balanceDue: row.balance_due,
+    }));
+
+  const filtered = dataRows
+    .filter((row) => includePaid || row.balanceDue > 0)
+    .sort((a, b) => b.balanceDue - a.balanceDue);
+  const selected = filtered.slice(0, limit);
+  const summary = filtered.reduce(
+    (acc, row) => ({
+      clientCount: acc.clientCount + 1,
+      totalInvoiceValue: acc.totalInvoiceValue + row.invoiceValue,
+      totalPaidAmount: acc.totalPaidAmount + row.paidAmount,
+      outstandingBalance: acc.outstandingBalance + row.balanceDue,
+    }),
+    {
+      clientCount: 0,
+      totalInvoiceValue: 0,
+      totalPaidAmount: 0,
+      outstandingBalance: 0,
+    },
+  );
+
+  return {
+    includesPaid: includePaid,
+    summary,
+    rows: selected,
+    truncated: filtered.length > limit,
+    limit,
+  };
+}
+
+export const analystService = {
+  async getBusinessOverview(
+    input: DateRangeInput = {},
+    timezone: string = DEFAULT_ANALYST_TIMEZONE,
+  ) {
+    const period = resolveDateRange(input, timezone);
+    const metrics = await analystRepository.getSalesOverview(
+      period.fromDate,
+      period.toDate,
+    );
+
+    return {
+      period: { from: period.from, to: period.to, timezone: period.timezone },
+      invoicedAmount: metrics.invoicedAmount,
+      invoiceCount: metrics.invoiceCount,
+      averageInvoiceValue:
+        metrics.invoiceCount > 0
+          ? Math.round(metrics.invoicedAmount / metrics.invoiceCount)
+          : 0,
+      grossProfit: metrics.grossProfit,
+      paymentsReceived: metrics.paymentsReceived,
+      outstandingBalance: metrics.outstandingBalance,
+      salesReturnCount: metrics.salesReturnCount,
+      note: "Gross profit mengikuti definisi dashboard: (harga jual - harga pokok) x qty, belum memperhitungkan retur. outstandingBalance adalah sisa tagihan nota yang tanggalnya berada pada periode ini.",
+    };
+  },
+
+  async getSalesReport(
+    input: SalesReportInput,
+    timezone: string = DEFAULT_ANALYST_TIMEZONE,
+  ) {
+    const period = resolveDateRange(input, timezone);
+    const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
+    const fetchLimit = limit + 1;
+
+    let rows: SalesReportRow[];
+    if (input.groupBy === "stock") {
+      rows = await analystRepository.getSalesByStock(
+        period.fromDate,
+        period.toDate,
+        fetchLimit,
+      );
+    } else if (input.groupBy === "salesperson") {
+      rows = await analystRepository.getSalesBySalesperson(
+        period.fromDate,
+        period.toDate,
+        fetchLimit,
+      );
+    } else if (input.groupBy === "client") {
+      rows = await analystRepository.getSalesByClient(
+        period.fromDate,
+        period.toDate,
+        fetchLimit,
+      );
+    } else {
+      throw new AppError("groupBy tidak didukung.", 400);
+    }
+
+    return {
+      period: { from: period.from, to: period.to, timezone: period.timezone },
+      groupBy: input.groupBy,
+      basis: GROUP_BY_BASIS[input.groupBy],
+      rows: rows.slice(0, limit),
+      truncated: rows.length > limit,
+      limit,
+      note: "Baris diurutkan dari revenue terbesar dan dibatasi limit; jangan menjumlahkan baris yang terpotong sebagai total keseluruhan.",
+    };
+  },
+
+  async getProfitReport(input: ProfitReportInput) {
+    const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
+    const rows = await reportService.getProfits(input.month, input.year);
+
+    const bySalesperson = new Map<
+      string,
+      { name: string; invoiceCount: number; invoiceValue: number; profit: number }
+    >();
+    const invoices: Array<{
+      salesperson: string;
+      invoiceNumber: string;
+      invoiceDate: string;
+      clientName: string;
+      clientCity: string | null;
+      invoiceValue: number;
+      profit: number;
+    }> = [];
+
+    let currentSalesperson = "Tanpa sales";
+    let totalInvoiceValue = 0;
+    let totalProfit = 0;
+
+    for (const row of rows as ProfitTableRow[]) {
+      const isInvoiceRow = row.row_number !== undefined;
+      if (isInvoiceRow) {
+        const invoiceValue = row.invoice_value ?? 0;
+        const profit = row.invoice_profit ?? 0;
+
+        totalInvoiceValue += invoiceValue;
+        totalProfit += profit;
+
+        const group = bySalesperson.get(currentSalesperson) ?? {
+          name: currentSalesperson,
+          invoiceCount: 0,
+          invoiceValue: 0,
+          profit: 0,
+        };
+        group.invoiceCount += 1;
+        group.invoiceValue += invoiceValue;
+        group.profit += profit;
+        bySalesperson.set(currentSalesperson, group);
+
+        invoices.push({
+          salesperson: currentSalesperson,
+          invoiceNumber: row.invoice_number,
+          invoiceDate: row.invoice_date,
+          clientName: row.client_name,
+          clientCity: row.client_city,
+          invoiceValue,
+          profit,
+        });
+        continue;
+      }
+
+      const isSalespersonHeader =
+        Boolean(row.invoice_number) &&
+        row.invoice_number !== "TOTAL" &&
+        row.invoice_value === null &&
+        row.invoice_profit === null;
+
+      if (isSalespersonHeader) {
+        currentSalesperson = row.invoice_number;
+      }
+    }
+
+    invoices.sort((a, b) => b.profit - a.profit);
+
+    return {
+      month: input.month,
+      year: input.year,
+      summary: {
+        invoiceCount: invoices.length,
+        totalInvoiceValue,
+        totalProfit,
+      },
+      bySalesperson: Array.from(bySalesperson.values()).sort(
+        (a, b) => b.profit - a.profit,
+      ),
+      topInvoices: invoices.slice(0, limit),
+      truncated: invoices.length > limit,
+      limit,
+      note: "Mengikuti laporan laba yang ada: hanya nota dengan salesperson dan belum memperhitungkan retur.",
+    };
+  },
+
+  getReceivables(input: OutstandingInput = {}) {
+    return getOutstanding("receivable", input);
+  },
+
+  getPayables(input: OutstandingInput = {}) {
+    return getOutstanding("payable", input);
+  },
+
+  async getStockLevels(
+    input: StockLevelsInput = {},
+    timezone: string = DEFAULT_ANALYST_TIMEZONE,
+  ) {
+    const limit = clampLimit(input.limit, 50, 100);
+    const lowStockOnly = Boolean(input.lowStockOnly);
+    const rows = await analystRepository.getStockLevels({
+      search: input.search?.trim() || undefined,
+      lowStockOnly,
+      limit: limit + 1,
+      threshold: LOW_STOCK_THRESHOLD,
+    });
+
+    return {
+      timezone,
+      lowStockThreshold: LOW_STOCK_THRESHOLD,
+      lowStockOnly,
+      rows: rows.slice(0, limit),
+      truncated: rows.length > limit,
+      limit,
+    };
+  },
+
+  async getInventoryLedger(
+    input: InventoryLedgerInput,
+    timezone: string = DEFAULT_ANALYST_TIMEZONE,
+  ) {
+    const stockName = input.stockName.trim();
+    if (!stockName) {
+      throw new AppError("Nama barang wajib diisi.", 400);
+    }
+
+    const limit = clampLimit(input.limit, 50, 100);
+    const matches = await analystRepository.findStocksByName(stockName, 5);
+    const exactMatch = matches.find(
+      (match) => match.name.toLowerCase() === stockName.toLowerCase(),
+    );
+
+    if (!exactMatch && matches.length !== 1) {
+      return {
+        found: false,
+        ambiguous: matches.length > 1,
+        query: stockName,
+        matches,
+        message:
+          matches.length === 0
+            ? "Barang tidak ditemukan."
+            : "Lebih dari satu barang cocok. Minta user menyebutkan nama barang yang lebih spesifik.",
+      };
+    }
+
+    const stock = exactMatch ?? matches[0];
+    const rows = await reportService.getInventoryLedgers(stock.id);
+    const openingRow = rows[0] as InventoryLedgerTableRow | undefined;
+    const totalRow = rows[rows.length - 1] as InventoryLedgerTableRow | undefined;
+    const transactions = rows
+      .slice(1, -1)
+      .map((row) => ({
+        ...row,
+        invoice_date: normalizeDisplayDate(row.invoice_date),
+      }));
+    const selected = transactions.slice(-limit);
+
+    return {
+      found: true,
+      stock: { name: stock.name, unit: stock.unit },
+      timezone,
+      summary: {
+        openingStock: openingRow?.final_qty ?? 0,
+        totalQtyIn: totalRow?.qty_in ?? 0,
+        totalQtyOut: totalRow?.qty_out ?? 0,
+        endingStock: totalRow?.final_qty ?? 0,
+        transactionCount: transactions.length,
+      },
+      rows: selected,
+      truncated: transactions.length > limit,
+      limit,
+      note: "rows berisi transaksi terbaru dalam urutan kronologis; saldo akhir tiap baris (final_qty) dihitung dari seluruh riwayat.",
+    };
+  },
+
+  async getAssetValue(input: AssetValueInput = {}) {
+    const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
+    const { items, grandTotalAssetValue } =
+      await reportService.getAssetValues();
+    const sorted = [...items].sort((a, b) => b.totalValue - a.totalValue);
+
+    return {
+      grandTotalAssetValue,
+      itemCount: sorted.length,
+      items: sorted.slice(0, limit),
+      truncated: sorted.length > limit,
+      limit,
+    };
+  },
+};

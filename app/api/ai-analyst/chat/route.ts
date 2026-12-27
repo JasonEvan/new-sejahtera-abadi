@@ -9,6 +9,8 @@ import { handleError } from "@/lib/handleError";
 import { validate } from "@/lib/zod";
 import { mastra } from "@/mastra";
 import { ANALYST_AGENT_ID } from "@/mastra/agents/analyst.agent";
+import type { AnalystRequestContext } from "@/modules/analyst/analyst.context";
+import { companyRepository } from "@/modules/company/company.repository";
 
 export const maxDuration = 60;
 
@@ -23,11 +25,6 @@ const chatMessageSchema = z.looseObject({
 const chatRequestSchema = z.object({
   messages: z.array(chatMessageSchema).min(1).max(MAX_MESSAGES),
 });
-
-type AnalystRequestContext = {
-  "user-id": number;
-  permissions: string[];
-};
 
 export async function POST(request: NextRequest) {
   try {
@@ -55,9 +52,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const settings = await companyRepository.getSettings();
     const requestContext = new RequestContext<AnalystRequestContext>();
     requestContext.set("user-id", Number(session.id));
     requestContext.set("permissions", session.permissions ?? []);
+    requestContext.set("timezone", settings.timezone);
 
     const stream = await handleChatStream({
       mastra,
