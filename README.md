@@ -138,8 +138,9 @@ browsers need their `device_token` cookie; clearing it requires a new approval.
 
 The AI Analyst page (`/ai-analyst`) answers read-only business questions using
 Mastra tools whose access follows the signed-in user's existing module
-permissions (`sales.view`, `profit-loss.view`, `sales.payment.view`,
-`purchase.payment.view`, `stock.view`, `inventory-ledger.view`,
+permissions (`sales.view`, `purchase.view`, `profit-loss.view`,
+`sales.payment.view`, `purchase.payment.view`, `sales.return.view`,
+`purchase.return.view`, `client.view`, `stock.view`, `inventory-ledger.view`,
 `asset-value.view`). Access to the page and chat route requires `ai.analyst.view`.
 
 Configure these variables in `.env` and in your deployment environment:

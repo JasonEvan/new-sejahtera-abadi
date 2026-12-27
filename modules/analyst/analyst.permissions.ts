@@ -9,6 +9,10 @@ export const ANALYST_TOOL_PERMISSIONS = {
   get_stock_levels: "stock.view",
   get_inventory_ledger: "inventory-ledger.view",
   get_asset_value: "asset-value.view",
+  get_purchase_report: "purchase.view",
+  get_sales_returns_report: "sales.return.view",
+  get_purchase_returns_report: "purchase.return.view",
+  get_client_summary: "client.view",
 } as const;
 
 export type AnalystToolName = keyof typeof ANALYST_TOOL_PERMISSIONS;

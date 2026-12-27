@@ -11,10 +11,13 @@ import { analystRepository } from "./analyst.repository";
 import {
   AssetValueInput,
   ClientMatch,
+  ClientSummaryInput,
   DateRangeInput,
   InventoryLedgerInput,
   OutstandingInput,
   ProfitReportInput,
+  PurchaseReportInput,
+  ReturnsReportInput,
   SalesGroupBy,
   SalesReportInput,
   SalesReportRow,
@@ -207,6 +210,70 @@ async function getOutstanding(
     rows: selected,
     truncated: filtered.length > limit,
     limit,
+  };
+}
+
+async function getReturnsReport(
+  kind: "sales" | "purchase",
+  input: ReturnsReportInput,
+  timezone: string,
+) {
+  const period = resolveDateRange(input, timezone);
+  const groupBy = input.groupBy ?? "client";
+  const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
+  const fetchLimit = limit + 1;
+
+  const summary =
+    kind === "sales"
+      ? await analystRepository.getSalesReturnsOverview(
+          period.fromDate,
+          period.toDate,
+        )
+      : await analystRepository.getPurchaseReturnsOverview(
+          period.fromDate,
+          period.toDate,
+        );
+
+  let rows;
+  if (groupBy === "stock") {
+    rows =
+      kind === "sales"
+        ? await analystRepository.getSalesReturnsByStock(
+            period.fromDate,
+            period.toDate,
+            fetchLimit,
+          )
+        : await analystRepository.getPurchaseReturnsByStock(
+            period.fromDate,
+            period.toDate,
+            fetchLimit,
+          );
+  } else if (groupBy === "client") {
+    rows =
+      kind === "sales"
+        ? await analystRepository.getSalesReturnsByClient(
+            period.fromDate,
+            period.toDate,
+            fetchLimit,
+          )
+        : await analystRepository.getPurchaseReturnsByClient(
+            period.fromDate,
+            period.toDate,
+            fetchLimit,
+          );
+  } else {
+    throw new AppError("groupBy tidak didukung.", 400);
+  }
+
+  return {
+    kind,
+    period: { from: period.from, to: period.to, timezone: period.timezone },
+    groupBy,
+    summary,
+    rows: rows.slice(0, limit),
+    truncated: rows.length > limit,
+    limit,
+    note: "Retur dihitung berdasarkan tanggal retur (fallback ke tanggal faktur); returnValue = total_price baris retur.",
   };
 }
 
@@ -465,6 +532,147 @@ export const analystService = {
       items: sorted.slice(0, limit),
       truncated: sorted.length > limit,
       limit,
+    };
+  },
+
+  async getPurchaseReport(
+    input: PurchaseReportInput = {},
+    timezone: string = DEFAULT_ANALYST_TIMEZONE,
+  ) {
+    const period = resolveDateRange(input, timezone);
+    const groupBy = input.groupBy ?? "summary";
+    const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
+
+    if (groupBy === "summary") {
+      const metrics = await analystRepository.getPurchaseOverview(
+        period.fromDate,
+        period.toDate,
+      );
+
+      return {
+        period: { from: period.from, to: period.to, timezone: period.timezone },
+        groupBy,
+        metrics: {
+          invoiceCount: metrics.invoiceCount,
+          invoicedAmount: metrics.invoicedAmount,
+          averageInvoiceValue:
+            metrics.invoiceCount > 0
+              ? Math.round(metrics.invoicedAmount / metrics.invoiceCount)
+              : 0,
+          outstandingBalance: metrics.outstandingBalance,
+          paymentsMade: metrics.paymentsMade,
+        },
+        note: "Nilai pembelian memakai invoice_value (setelah diskon faktur); paymentsMade adalah pembayaran pembelian yang tanggalnya berada pada periode ini.",
+      };
+    }
+
+    const fetchLimit = limit + 1;
+    let rows;
+    if (groupBy === "stock") {
+      rows = await analystRepository.getPurchasesByStock(
+        period.fromDate,
+        period.toDate,
+        fetchLimit,
+      );
+    } else if (groupBy === "client") {
+      rows = await analystRepository.getPurchasesByClient(
+        period.fromDate,
+        period.toDate,
+        fetchLimit,
+      );
+    } else {
+      throw new AppError("groupBy tidak didukung.", 400);
+    }
+
+    return {
+      period: { from: period.from, to: period.to, timezone: period.timezone },
+      groupBy,
+      basis:
+        groupBy === "client"
+          ? "invoicedAmount memakai nilai faktur pembelian (setelah diskon faktur)."
+          : "amount memakai total_price baris pembelian (sebelum diskon faktur); qtyPurchased dalam satuan barang.",
+      rows: rows.slice(0, limit),
+      truncated: rows.length > limit,
+      limit,
+      note: "Baris diurutkan dari nilai terbesar dan dibatasi limit; jangan menjumlahkan baris yang terpotong sebagai total keseluruhan.",
+    };
+  },
+
+  getSalesReturnsReport(
+    input: ReturnsReportInput = {},
+    timezone: string = DEFAULT_ANALYST_TIMEZONE,
+  ) {
+    return getReturnsReport("sales", input, timezone);
+  },
+
+  getPurchaseReturnsReport(
+    input: ReturnsReportInput = {},
+    timezone: string = DEFAULT_ANALYST_TIMEZONE,
+  ) {
+    return getReturnsReport("purchase", input, timezone);
+  },
+
+  async getClientSummary(input: ClientSummaryInput) {
+    const clientName = input.clientName.trim();
+    if (!clientName) {
+      throw new AppError("Nama client wajib diisi.", 400);
+    }
+
+    const clientCity = input.clientCity?.trim() || undefined;
+    const matches = await analystRepository.findClientSummariesByName(
+      clientName,
+      clientCity,
+      5,
+    );
+
+    if (matches.length === 0) {
+      return {
+        found: false,
+        ambiguous: false,
+        query: { clientName, clientCity: clientCity ?? null },
+        matches: [],
+        message: "Client tidak ditemukan.",
+      };
+    }
+
+    const exactMatches = matches.filter(
+      (match) =>
+        match.name.toLowerCase() === clientName.toLowerCase() &&
+        (!clientCity ||
+          match.city.toLowerCase() === clientCity.toLowerCase()),
+    );
+    const resolved =
+      exactMatches.length === 1
+        ? exactMatches[0]
+        : matches.length === 1
+          ? matches[0]
+          : undefined;
+
+    if (!resolved) {
+      return {
+        found: false,
+        ambiguous: true,
+        query: { clientName, clientCity: clientCity ?? null },
+        matches: matches.map((match) => ({
+          name: match.name,
+          city: match.city,
+        })),
+        message:
+          "Lebih dari satu client cocok. Minta user menyebutkan kota atau nama lengkap.",
+      };
+    }
+
+    return {
+      found: true,
+      client: {
+        name: resolved.name,
+        city: resolved.city,
+        initialReceivableBalance: resolved.initialReceivableBalance,
+        endingReceivableBalance: resolved.endingReceivableBalance,
+        initialPayableBalance: resolved.initialPayableBalance,
+        endingPayableBalance: resolved.endingPayableBalance,
+      },
+      note: "Saldo berasal dari data master client yang tersimpan saat ini; data kontak tidak disertakan.",
     };
   },
 };

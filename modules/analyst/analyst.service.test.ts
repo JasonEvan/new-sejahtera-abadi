@@ -12,6 +12,16 @@ jest.mock("./analyst.repository", () => ({
     findClientsByName: jest.fn(),
     findStocksByName: jest.fn(),
     getStockLevels: jest.fn(),
+    getPurchaseOverview: jest.fn(),
+    getPurchasesByClient: jest.fn(),
+    getPurchasesByStock: jest.fn(),
+    getSalesReturnsOverview: jest.fn(),
+    getSalesReturnsByClient: jest.fn(),
+    getSalesReturnsByStock: jest.fn(),
+    getPurchaseReturnsOverview: jest.fn(),
+    getPurchaseReturnsByClient: jest.fn(),
+    getPurchaseReturnsByStock: jest.fn(),
+    findClientSummariesByName: jest.fn(),
   },
 }));
 
@@ -704,6 +714,282 @@ describe("analyst service", () => {
         limit: 2,
       });
       expect(result.items.map((item) => item.itemName)).toEqual(["B", "A"]);
+    });
+  });
+
+  describe("getPurchaseReport", () => {
+    it("returns purchase summary metrics with rounded average invoice value", async () => {
+      mockedRepo.getPurchaseOverview.mockResolvedValueOnce({
+        invoiceCount: 3,
+        invoicedAmount: 1000,
+        outstandingBalance: 400,
+        paymentsMade: 250,
+      });
+
+      const result = await analystService.getPurchaseReport(
+        { from: "2026-05-01", to: "2026-05-31" },
+        "Asia/Jakarta",
+      );
+
+      expect(result).toMatchObject({
+        period: {
+          from: "2026-05-01",
+          to: "2026-05-31",
+          timezone: "Asia/Jakarta",
+        },
+        groupBy: "summary",
+        metrics: {
+          invoiceCount: 3,
+          invoicedAmount: 1000,
+          averageInvoiceValue: 333,
+          outstandingBalance: 400,
+          paymentsMade: 250,
+        },
+      });
+    });
+
+    it("returns truncated supplier and stock rows with fetch limit + 1", async () => {
+      mockedRepo.getPurchasesByClient.mockResolvedValueOnce([
+        {
+          clientName: "Supplier A",
+          clientCity: "Jakarta",
+          invoiceCount: 2,
+          invoicedAmount: 300,
+          outstandingBalance: 100,
+        },
+        {
+          clientName: "Supplier B",
+          clientCity: "Bandung",
+          invoiceCount: 1,
+          invoicedAmount: 200,
+          outstandingBalance: 0,
+        },
+        {
+          clientName: "Supplier C",
+          clientCity: "Surabaya",
+          invoiceCount: 1,
+          invoicedAmount: 100,
+          outstandingBalance: 0,
+        },
+      ]);
+      mockedRepo.getPurchasesByStock.mockResolvedValueOnce([]);
+
+      const clientResult = await analystService.getPurchaseReport({
+        groupBy: "client",
+        limit: 2,
+      });
+      const stockResult = await analystService.getPurchaseReport({
+        groupBy: "stock",
+      });
+
+      expect(mockedRepo.getPurchasesByClient).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+        3,
+      );
+      expect(mockedRepo.getPurchasesByStock).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+        21,
+      );
+      expect(clientResult.rows).toHaveLength(2);
+      expect(clientResult.truncated).toBe(true);
+      expect(clientResult.basis).toContain("nilai faktur");
+      expect(stockResult.basis).toContain("total_price");
+      expect(stockResult.truncated).toBe(false);
+    });
+
+    it("rejects an unsupported groupBy", async () => {
+      await expect(
+        analystService.getPurchaseReport({
+          groupBy: "unknown" as never,
+        }),
+      ).rejects.toBeInstanceOf(AppError);
+    });
+  });
+
+  describe("returns reports", () => {
+    const summary = {
+      returnCount: 2,
+      invoiceCount: 1,
+      qtyReturned: 3,
+      returnValue: 500,
+    };
+
+    it("reports sales returns by client and detects truncation", async () => {
+      mockedRepo.getSalesReturnsOverview.mockResolvedValueOnce(summary);
+      mockedRepo.getSalesReturnsByClient.mockResolvedValueOnce([
+        {
+          clientName: "Client A",
+          clientCity: "Jakarta",
+          returnCount: 1,
+          qtyReturned: 2,
+          returnValue: 300,
+        },
+        {
+          clientName: "Client B",
+          clientCity: "Bandung",
+          returnCount: 1,
+          qtyReturned: 1,
+          returnValue: 200,
+        },
+        {
+          clientName: "Client C",
+          clientCity: "Surabaya",
+          returnCount: 1,
+          qtyReturned: 1,
+          returnValue: 100,
+        },
+      ]);
+
+      const result = await analystService.getSalesReturnsReport({
+        from: "2026-05-01",
+        to: "2026-05-31",
+        limit: 2,
+      });
+
+      expect(mockedRepo.getSalesReturnsByClient).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+        3,
+      );
+      expect(result).toMatchObject({
+        kind: "sales",
+        groupBy: "client",
+        summary,
+        truncated: true,
+        limit: 2,
+      });
+      expect(result.rows).toHaveLength(2);
+    });
+
+    it("routes stock grouping to the stock returns queries", async () => {
+      mockedRepo.getSalesReturnsOverview.mockResolvedValueOnce(summary);
+      mockedRepo.getSalesReturnsByStock.mockResolvedValueOnce([
+        {
+          stockName: "Barang A",
+          unit: "kg",
+          qtyReturned: 2,
+          returnValue: 300,
+        },
+      ]);
+
+      const result = await analystService.getSalesReturnsReport({
+        groupBy: "stock",
+      });
+
+      expect(mockedRepo.getSalesReturnsByStock).toHaveBeenCalledTimes(1);
+      expect(result.rows).toHaveLength(1);
+      expect(result.groupBy).toBe("stock");
+    });
+
+    it("uses purchase returns queries for purchase returns", async () => {
+      mockedRepo.getPurchaseReturnsOverview.mockResolvedValueOnce(summary);
+      mockedRepo.getPurchaseReturnsByClient.mockResolvedValueOnce([]);
+
+      const result = await analystService.getPurchaseReturnsReport({});
+
+      expect(mockedRepo.getPurchaseReturnsOverview).toHaveBeenCalledTimes(1);
+      expect(mockedRepo.getPurchaseReturnsByClient).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+        21,
+      );
+      expect(result.kind).toBe("purchase");
+      expect(result.groupBy).toBe("client");
+      expect(result.truncated).toBe(false);
+    });
+  });
+
+  describe("getClientSummary", () => {
+    const clientMatch = {
+      id: 7,
+      name: "Kopi",
+      city: "Jakarta",
+      initialReceivableBalance: 100,
+      endingReceivableBalance: 500,
+      initialPayableBalance: 50,
+      endingPayableBalance: 0,
+    };
+
+    it("returns stored balances for a resolved client", async () => {
+      mockedRepo.findClientSummariesByName.mockResolvedValueOnce([clientMatch]);
+
+      const result = await analystService.getClientSummary({
+        clientName: "Kopi",
+      });
+
+      expect(mockedRepo.findClientSummariesByName).toHaveBeenCalledWith(
+        "Kopi",
+        undefined,
+        5,
+      );
+      expect(result).toEqual({
+        found: true,
+        client: {
+          name: "Kopi",
+          city: "Jakarta",
+          initialReceivableBalance: 100,
+          endingReceivableBalance: 500,
+          initialPayableBalance: 50,
+          endingPayableBalance: 0,
+        },
+        note: "Saldo berasal dari data master client yang tersimpan saat ini; data kontak tidak disertakan.",
+      });
+    });
+
+    it("prefers an exact name match over partial matches", async () => {
+      mockedRepo.findClientSummariesByName.mockResolvedValueOnce([
+        clientMatch,
+        { ...clientMatch, id: 8, name: "Kopi A", city: "Bandung" },
+      ]);
+
+      const result = await analystService.getClientSummary({
+        clientName: "kopi",
+      });
+
+      expect(result).toMatchObject({
+        found: true,
+        client: { name: "Kopi", city: "Jakarta" },
+      });
+    });
+
+    it("returns candidate names and cities without balances when ambiguous", async () => {
+      mockedRepo.findClientSummariesByName.mockResolvedValueOnce([
+        clientMatch,
+        { ...clientMatch, id: 8, name: "Kopi A", city: "Bandung" },
+      ]);
+
+      const result = await analystService.getClientSummary({
+        clientName: "Kop",
+      });
+
+      expect(result).toMatchObject({
+        found: false,
+        ambiguous: true,
+        matches: [
+          { name: "Kopi", city: "Jakarta" },
+          { name: "Kopi A", city: "Bandung" },
+        ],
+      });
+      if (!("matches" in result) || !result.matches) {
+        throw new Error("expected ambiguous matches");
+      }
+      expect(result.matches[0]).not.toHaveProperty("endingReceivableBalance");
+    });
+
+    it("returns not found when no client matches", async () => {
+      mockedRepo.findClientSummariesByName.mockResolvedValueOnce([]);
+
+      const result = await analystService.getClientSummary({
+        clientName: "Tidak Ada",
+      });
+
+      expect(result).toMatchObject({
+        found: false,
+        ambiguous: false,
+        matches: [],
+      });
     });
   });
 });

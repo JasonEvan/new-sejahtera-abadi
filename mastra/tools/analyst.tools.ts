@@ -8,10 +8,13 @@ import {
 import { analystService } from "@/modules/analyst/analyst.service";
 import {
   assetValueInputSchema,
+  clientSummaryInputSchema,
   dateRangeInputSchema,
   inventoryLedgerInputSchema,
   outstandingInputSchema,
   profitReportInputSchema,
+  purchaseReportInputSchema,
+  returnsReportInputSchema,
   salesReportInputSchema,
   stockLevelsInputSchema,
 } from "@/modules/analyst/analyst.validation";
@@ -118,6 +121,60 @@ export const analystTools = {
       const { permissions } = readAnalystContext(context?.requestContext);
       assertAnalystToolPermission(permissions, "get_asset_value");
       return analystService.getAssetValue(input);
+    },
+  }),
+
+  get_purchase_report: createTool({
+    id: "get_purchase_report",
+    description:
+      "Get a purchase (pembelian) report for a date range in the company timezone. groupBy 'summary' (default) returns purchase invoice count, invoiced amount, average invoice value, outstanding balance, and payments made in the period. groupBy 'client' returns top suppliers by invoiced amount; groupBy 'stock' returns top purchased items by line amount. Dates are YYYY-MM-DD and default to the current month-to-date. Returns at most limit rows (1-50, default 20) and marks truncated when more exist.",
+    inputSchema: purchaseReportInputSchema,
+    execute: async (input, context) => {
+      const { permissions, timezone } = readAnalystContext(
+        context?.requestContext,
+      );
+      assertAnalystToolPermission(permissions, "get_purchase_report");
+      return analystService.getPurchaseReport(input, timezone);
+    },
+  }),
+
+  get_sales_returns_report: createTool({
+    id: "get_sales_returns_report",
+    description:
+      "Get a sales returns (retur penjualan) report for a date range: summary with return count, affected invoice count, returned quantity, and return value, plus top rows grouped by client (default) or stock. Dates are YYYY-MM-DD and default to the current month-to-date. Returns at most limit rows (1-50, default 20) and marks truncated when more exist.",
+    inputSchema: returnsReportInputSchema,
+    execute: async (input, context) => {
+      const { permissions, timezone } = readAnalystContext(
+        context?.requestContext,
+      );
+      assertAnalystToolPermission(permissions, "get_sales_returns_report");
+      return analystService.getSalesReturnsReport(input, timezone);
+    },
+  }),
+
+  get_purchase_returns_report: createTool({
+    id: "get_purchase_returns_report",
+    description:
+      "Get a purchase returns (retur pembelian) report for a date range: summary with return count, affected invoice count, returned quantity, and return value, plus top rows grouped by client (default) or stock. Dates are YYYY-MM-DD and default to the current month-to-date. Returns at most limit rows (1-50, default 20) and marks truncated when more exist.",
+    inputSchema: returnsReportInputSchema,
+    execute: async (input, context) => {
+      const { permissions, timezone } = readAnalystContext(
+        context?.requestContext,
+      );
+      assertAnalystToolPermission(permissions, "get_purchase_returns_report");
+      return analystService.getPurchaseReturnsReport(input, timezone);
+    },
+  }),
+
+  get_client_summary: createTool({
+    id: "get_client_summary",
+    description:
+      "Look up a client by name (partial name allowed; optional clientCity to disambiguate) and return stored master balances: initial and ending receivable balance, initial and ending payable balance. If multiple clients match, returns candidate names and cities instead of guessing. Does not return contact details.",
+    inputSchema: clientSummaryInputSchema,
+    execute: async (input, context) => {
+      const { permissions } = readAnalystContext(context?.requestContext);
+      assertAnalystToolPermission(permissions, "get_client_summary");
+      return analystService.getClientSummary(input);
     },
   }),
 };

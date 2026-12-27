@@ -17,6 +17,10 @@ describe("analyst permissions", () => {
       get_stock_levels: "stock.view",
       get_inventory_ledger: "inventory-ledger.view",
       get_asset_value: "asset-value.view",
+      get_purchase_report: "purchase.view",
+      get_sales_returns_report: "sales.return.view",
+      get_purchase_returns_report: "purchase.return.view",
+      get_client_summary: "client.view",
     });
   });
 
@@ -28,6 +32,22 @@ describe("analyst permissions", () => {
     ]);
     expect(getAllowedAnalystToolNames([])).toEqual([]);
     expect(getAllowedAnalystToolNames(undefined)).toEqual([]);
+  });
+
+  it("allows purchase, returns, and client tools with their own permissions", () => {
+    expect(
+      getAllowedAnalystToolNames([
+        "purchase.view",
+        "sales.return.view",
+        "purchase.return.view",
+        "client.view",
+      ]),
+    ).toEqual([
+      "get_purchase_report",
+      "get_sales_returns_report",
+      "get_purchase_returns_report",
+      "get_client_summary",
+    ]);
   });
 
   it("does not allow cross-module access through a different permission", () => {

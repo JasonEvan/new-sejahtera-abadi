@@ -12,9 +12,9 @@ import type { AnalystRequestContext } from "@/modules/analyst/analyst.context";
 import { checkAnalystRateLimit } from "@/modules/analyst/analyst.rate-limit";
 import { companyRepository } from "@/modules/company/company.repository";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
-const REQUEST_TIMEOUT_MS = 50_000;
+const REQUEST_TIMEOUT_MS = 100_000;
 const MAX_AGENT_STEPS = 6;
 const MAX_OUTPUT_TOKENS = 4096;
 

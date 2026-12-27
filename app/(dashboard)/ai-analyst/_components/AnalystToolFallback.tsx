@@ -57,6 +57,22 @@ const TOOL_LABELS: Record<string, ToolLabel> = {
     running: "Menghitung nilai aset",
     done: "Nilai aset",
   },
+  get_purchase_report: {
+    running: "Mengambil laporan pembelian",
+    done: "Laporan pembelian",
+  },
+  get_sales_returns_report: {
+    running: "Mengecek retur penjualan",
+    done: "Retur penjualan",
+  },
+  get_purchase_returns_report: {
+    running: "Mengecek retur pembelian",
+    done: "Retur pembelian",
+  },
+  get_client_summary: {
+    running: "Melihat ringkasan client",
+    done: "Ringkasan client",
+  },
 };
 
 export const AnalystToolFallback: ToolCallMessagePartComponent = ({

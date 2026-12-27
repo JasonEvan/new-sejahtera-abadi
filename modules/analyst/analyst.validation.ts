@@ -142,6 +142,50 @@ export const assetValueInputSchema = z.object({
     .describe("Jumlah barang teratas berdasarkan nilai aset (1-50, default 20)."),
 });
 
+export const purchaseReportInputSchema = dateRangeInputSchema.extend({
+  groupBy: z
+    .enum(["summary", "client", "stock"])
+    .default("summary")
+    .describe(
+      "summary untuk total pembelian, client untuk daftar supplier teratas, stock untuk barang paling banyak dibeli.",
+    ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .default(DEFAULT_TOOL_LIMIT)
+    .describe("Jumlah baris teratas (1-50, default 20)."),
+});
+
+export const returnsReportInputSchema = dateRangeInputSchema.extend({
+  groupBy: z
+    .enum(["client", "stock"])
+    .default("client")
+    .describe("Kelompokkan retur berdasarkan client atau stock."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .default(DEFAULT_TOOL_LIMIT)
+    .describe("Jumlah baris teratas (1-50, default 20)."),
+});
+
+export const clientSummaryInputSchema = z.object({
+  clientName: z
+    .string()
+    .trim()
+    .min(1)
+    .describe("Nama client (boleh sebagian; wajib jika ada lebih dari satu kecocokan)."),
+  clientCity: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe("Kota client untuk mempersempit pencarian nama yang sama."),
+});
+
 export type ResolvedDateRange = {
   from: string;
   to: string;
