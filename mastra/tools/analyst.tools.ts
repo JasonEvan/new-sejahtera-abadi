@@ -5,46 +5,42 @@ import {
   getAllowedAnalystToolNames,
   type AnalystToolName,
 } from "@/modules/analyst/analyst.permissions";
+import { assertReportDatasetPermission } from "@/modules/analyst/analyst.semantic";
 import { analystService } from "@/modules/analyst/analyst.service";
 import {
   assetValueInputSchema,
   clientSummaryInputSchema,
-  dateRangeInputSchema,
   inventoryLedgerInputSchema,
   outstandingInputSchema,
   profitReportInputSchema,
-  purchaseReportInputSchema,
+  reportInputSchema,
   returnsReportInputSchema,
-  salesReportInputSchema,
   stockLevelsInputSchema,
 } from "@/modules/analyst/analyst.validation";
 
 export const analystTools = {
-  get_business_overview: createTool({
-    id: "get_business_overview",
+  get_report: createTool({
+    id: "get_report",
     description:
-      "Get a read-only sales overview for a date range in the company timezone: invoiced amount (omzet), gross profit, invoice count, average invoice value, payments received in the period, outstanding balance of invoices in the period, and sales return count. Dates are YYYY-MM-DD and default to the current month-to-date. Use this for total omzet, profit, or period summary questions.",
-    inputSchema: dateRangeInputSchema,
+      "Semantic reporting tool for flexible business analysis. Always provide every field: from and to (YYYY-MM-DD in company timezone; compute them from the current date in your instructions for relative periods such as 'bulan ini'), dataset, groupBy, sortBy ('default' for default order or groupBy summary, otherwise a supported metric), and limit (1-50; use 20 if unsure; ignored for summary). Supported combinations: dataset 'sales' with groupBy 'summary' (invoiceCount, invoicedAmount, averageInvoiceValue, grossProfit, paymentsReceived, outstandingBalance, salesReturnCount), 'client' (rows: clientName, clientCity, invoiceCount, invoicedAmount, outstandingBalance; sortBy invoiceCount/invoicedAmount/outstandingBalance), 'stock' (rows: stockName, unit, invoiceCount, qtySold, revenue, grossProfit; sortBy invoiceCount/qtySold/revenue/grossProfit), or 'salesperson' (rows: salespersonName, invoiceCount, qtySold, revenue, grossProfit; sortBy invoiceCount/qtySold/revenue/grossProfit). dataset 'purchase' with groupBy 'summary' (invoiceCount, invoicedAmount, averageInvoiceValue, outstandingBalance, paymentsMade), 'client' (supplier rows: clientName, clientCity, invoiceCount, invoicedAmount, outstandingBalance; sortBy invoiceCount/invoicedAmount/outstandingBalance), or 'stock' (rows: stockName, unit, invoiceCount, qtyPurchased, amount; sortBy invoiceCount/qtyPurchased/amount). dataset 'sales_purchase' supports only groupBy 'stock' (rows: stockName, unit, transactionCount, salesInvoiceCount, purchaseInvoiceCount, qtySold, qtyPurchased, salesAmount, purchaseAmount; sortBy transactionCount/salesInvoiceCount/purchaseInvoiceCount/qtySold/qtyPurchased/salesAmount/purchaseAmount) and combines distinct sales and purchase invoices per item, excluding returns; use it for questions like items with the most sales+purchase transactions. Row results are sorted descending by sortBy (default depends on dataset/groupBy) and limited to limit rows with truncated flag; do not sum truncated rows as totals.",
+    inputSchema: reportInputSchema,
     execute: async (input, context) => {
       const { permissions, timezone } = readAnalystContext(
         context?.requestContext,
       );
-      assertAnalystToolPermission(permissions, "get_business_overview");
-      return analystService.getBusinessOverview(input, timezone);
-    },
-  }),
-
-  get_sales_report: createTool({
-    id: "get_sales_report",
-    description:
-      "Get top sales breakdown for a date range grouped by client, stock item, or salesperson, sorted by revenue descending. For client, revenue is invoice_value after invoice discount. For stock and salesperson, revenue is the sum of line total_price before invoice discount. Dates are YYYY-MM-DD and default to the current month-to-date. Returns at most limit rows and marks truncated when more exist.",
-    inputSchema: salesReportInputSchema,
-    execute: async (input, context) => {
-      const { permissions, timezone } = readAnalystContext(
-        context?.requestContext,
+      assertAnalystToolPermission(permissions, "get_report");
+      assertReportDatasetPermission(permissions, input.dataset);
+      return analystService.getReport(
+        {
+          dataset: input.dataset,
+          groupBy: input.groupBy,
+          from: input.from,
+          to: input.to,
+          sortBy: input.sortBy === "default" ? undefined : input.sortBy,
+          limit: input.limit,
+        },
+        timezone,
       );
-      assertAnalystToolPermission(permissions, "get_sales_report");
-      return analystService.getSalesReport(input, timezone);
     },
   }),
 
@@ -68,7 +64,12 @@ export const analystTools = {
     execute: async (input, context) => {
       const { permissions } = readAnalystContext(context?.requestContext);
       assertAnalystToolPermission(permissions, "get_receivables");
-      return analystService.getReceivables(input);
+      return analystService.getReceivables({
+        clientName: input.clientName ?? undefined,
+        clientCity: input.clientCity ?? undefined,
+        includePaid: input.includePaid,
+        limit: input.limit,
+      });
     },
   }),
 
@@ -80,7 +81,12 @@ export const analystTools = {
     execute: async (input, context) => {
       const { permissions } = readAnalystContext(context?.requestContext);
       assertAnalystToolPermission(permissions, "get_payables");
-      return analystService.getPayables(input);
+      return analystService.getPayables({
+        clientName: input.clientName ?? undefined,
+        clientCity: input.clientCity ?? undefined,
+        includePaid: input.includePaid,
+        limit: input.limit,
+      });
     },
   }),
 
@@ -94,7 +100,14 @@ export const analystTools = {
         context?.requestContext,
       );
       assertAnalystToolPermission(permissions, "get_stock_levels");
-      return analystService.getStockLevels(input, timezone);
+      return analystService.getStockLevels(
+        {
+          search: input.search ?? undefined,
+          lowStockOnly: input.lowStockOnly,
+          limit: input.limit,
+        },
+        timezone,
+      );
     },
   }),
 
@@ -108,7 +121,10 @@ export const analystTools = {
         context?.requestContext,
       );
       assertAnalystToolPermission(permissions, "get_inventory_ledger");
-      return analystService.getInventoryLedger(input, timezone);
+      return analystService.getInventoryLedger(
+        { stockName: input.stockName, limit: input.limit },
+        timezone,
+      );
     },
   }),
 
@@ -120,21 +136,7 @@ export const analystTools = {
     execute: async (input, context) => {
       const { permissions } = readAnalystContext(context?.requestContext);
       assertAnalystToolPermission(permissions, "get_asset_value");
-      return analystService.getAssetValue(input);
-    },
-  }),
-
-  get_purchase_report: createTool({
-    id: "get_purchase_report",
-    description:
-      "Get a purchase (pembelian) report for a date range in the company timezone. groupBy 'summary' (default) returns purchase invoice count, invoiced amount, average invoice value, outstanding balance, and payments made in the period. groupBy 'client' returns top suppliers by invoiced amount; groupBy 'stock' returns top purchased items by line amount. Dates are YYYY-MM-DD and default to the current month-to-date. Returns at most limit rows (1-50, default 20) and marks truncated when more exist.",
-    inputSchema: purchaseReportInputSchema,
-    execute: async (input, context) => {
-      const { permissions, timezone } = readAnalystContext(
-        context?.requestContext,
-      );
-      assertAnalystToolPermission(permissions, "get_purchase_report");
-      return analystService.getPurchaseReport(input, timezone);
+      return analystService.getAssetValue({ limit: input.limit });
     },
   }),
 
@@ -148,7 +150,15 @@ export const analystTools = {
         context?.requestContext,
       );
       assertAnalystToolPermission(permissions, "get_sales_returns_report");
-      return analystService.getSalesReturnsReport(input, timezone);
+      return analystService.getSalesReturnsReport(
+        {
+          from: input.from,
+          to: input.to,
+          groupBy: input.groupBy,
+          limit: input.limit,
+        },
+        timezone,
+      );
     },
   }),
 
@@ -162,7 +172,15 @@ export const analystTools = {
         context?.requestContext,
       );
       assertAnalystToolPermission(permissions, "get_purchase_returns_report");
-      return analystService.getPurchaseReturnsReport(input, timezone);
+      return analystService.getPurchaseReturnsReport(
+        {
+          from: input.from,
+          to: input.to,
+          groupBy: input.groupBy,
+          limit: input.limit,
+        },
+        timezone,
+      );
     },
   }),
 
@@ -174,7 +192,10 @@ export const analystTools = {
     execute: async (input, context) => {
       const { permissions } = readAnalystContext(context?.requestContext);
       assertAnalystToolPermission(permissions, "get_client_summary");
-      return analystService.getClientSummary(input);
+      return analystService.getClientSummary({
+        clientName: input.clientName,
+        clientCity: input.clientCity ?? undefined,
+      });
     },
   }),
 };

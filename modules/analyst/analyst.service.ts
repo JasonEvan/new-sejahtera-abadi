@@ -9,18 +9,21 @@ import { reportService } from "@/modules/report/report.service";
 import { DEFAULT_ANALYST_TIMEZONE } from "./analyst.context";
 import { analystRepository } from "./analyst.repository";
 import {
+  getReportSpec,
+  type ReportInput,
+} from "./analyst.semantic";
+import {
   AssetValueInput,
   ClientMatch,
   ClientSummaryInput,
-  DateRangeInput,
   InventoryLedgerInput,
+  ItemTransactionRow,
   OutstandingInput,
   ProfitReportInput,
-  PurchaseReportInput,
+  PurchasesByStockRow,
+  ReportRow,
   ReturnsReportInput,
-  SalesGroupBy,
-  SalesReportInput,
-  SalesReportRow,
+  SalesByStockRow,
   StockLevelsInput,
 } from "./analyst.types";
 import {
@@ -41,14 +44,6 @@ interface ClientOutstandingRow {
   balanceDue: number;
   paymentDates: string[];
 }
-
-const GROUP_BY_BASIS: Record<SalesGroupBy, string> = {
-  client: "invoicedAmount memakai nilai faktur (setelah diskon faktur).",
-  stock:
-    "revenue memakai total_price baris (sebelum diskon faktur); qtySold dalam satuan barang.",
-  salesperson:
-    "revenue memakai total_price baris (sebelum diskon faktur); hanya baris yang memiliki salesperson.",
-};
 
 function groupOutstandingRows(
   rows: Array<ClientReceivablesTableRow | ClientPayablesTableRow>,
@@ -213,6 +208,100 @@ async function getOutstanding(
   };
 }
 
+function mergeStockTransactions(
+  salesRows: SalesByStockRow[],
+  purchaseRows: PurchasesByStockRow[],
+): ItemTransactionRow[] {
+  const items = new Map<
+    string,
+    Omit<ItemTransactionRow, "transactionCount">
+  >();
+
+  for (const row of salesRows) {
+    const existing = items.get(row.stockName);
+    if (existing) {
+      existing.salesInvoiceCount += row.invoiceCount;
+      existing.qtySold += row.qtySold;
+      existing.salesAmount += row.revenue;
+      existing.unit ??= row.unit;
+    } else {
+      items.set(row.stockName, {
+        stockName: row.stockName,
+        unit: row.unit,
+        salesInvoiceCount: row.invoiceCount,
+        purchaseInvoiceCount: 0,
+        qtySold: row.qtySold,
+        qtyPurchased: 0,
+        salesAmount: row.revenue,
+        purchaseAmount: 0,
+      });
+    }
+  }
+
+  for (const row of purchaseRows) {
+    const existing = items.get(row.stockName);
+    if (existing) {
+      existing.purchaseInvoiceCount += row.invoiceCount;
+      existing.qtyPurchased += row.qtyPurchased;
+      existing.purchaseAmount += row.amount;
+      existing.unit ??= row.unit;
+    } else {
+      items.set(row.stockName, {
+        stockName: row.stockName,
+        unit: row.unit,
+        salesInvoiceCount: 0,
+        purchaseInvoiceCount: row.invoiceCount,
+        qtySold: 0,
+        qtyPurchased: row.qtyPurchased,
+        salesAmount: 0,
+        purchaseAmount: row.amount,
+      });
+    }
+  }
+
+  return Array.from(items.values(), (item) => ({
+    ...item,
+    transactionCount: item.salesInvoiceCount + item.purchaseInvoiceCount,
+  }));
+}
+
+async function fetchReportRows(
+  dataset: ReportInput["dataset"],
+  groupBy: ReportInput["groupBy"],
+  fromDate: Date,
+  toDate: Date,
+): Promise<ReportRow[]> {
+  if (dataset === "sales") {
+    if (groupBy === "client") {
+      return analystRepository.getSalesByClient(fromDate, toDate);
+    }
+    if (groupBy === "stock") {
+      return analystRepository.getSalesByStock(fromDate, toDate);
+    }
+    if (groupBy === "salesperson") {
+      return analystRepository.getSalesBySalesperson(fromDate, toDate);
+    }
+  } else if (dataset === "purchase") {
+    if (groupBy === "client") {
+      return analystRepository.getPurchasesByClient(fromDate, toDate);
+    }
+    if (groupBy === "stock") {
+      return analystRepository.getPurchasesByStock(fromDate, toDate);
+    }
+  } else if (dataset === "sales_purchase" && groupBy === "stock") {
+    const [salesRows, purchaseRows] = await Promise.all([
+      analystRepository.getSalesByStock(fromDate, toDate),
+      analystRepository.getPurchasesByStock(fromDate, toDate),
+    ]);
+    return mergeStockTransactions(salesRows, purchaseRows);
+  }
+
+  throw new AppError(
+    `Kombinasi dataset '${dataset}' dan groupBy '${groupBy}' tidak didukung.`,
+    400,
+  );
+}
+
 async function getReturnsReport(
   kind: "sales" | "purchase",
   input: ReturnsReportInput,
@@ -278,71 +367,120 @@ async function getReturnsReport(
 }
 
 export const analystService = {
-  async getBusinessOverview(
-    input: DateRangeInput = {},
+  async getReport(
+    input: ReportInput,
     timezone: string = DEFAULT_ANALYST_TIMEZONE,
   ) {
+    const spec = getReportSpec(input.dataset, input.groupBy);
+    if (!spec) {
+      throw new AppError(
+        `Kombinasi dataset '${input.dataset}' dan groupBy '${input.groupBy}' tidak didukung.`,
+        400,
+      );
+    }
+
     const period = resolveDateRange(input, timezone);
-    const metrics = await analystRepository.getSalesOverview(
+    const periodResult = {
+      from: period.from,
+      to: period.to,
+      timezone: period.timezone,
+    };
+
+    if (spec.kind === "summary") {
+      if (input.dataset === "sales") {
+        const metrics = await analystRepository.getSalesOverview(
+          period.fromDate,
+          period.toDate,
+        );
+
+        return {
+          dataset: input.dataset,
+          groupBy: input.groupBy,
+          period: periodResult,
+          basis: spec.basis,
+          metrics: {
+            invoiceCount: metrics.invoiceCount,
+            invoicedAmount: metrics.invoicedAmount,
+            averageInvoiceValue:
+              metrics.invoiceCount > 0
+                ? Math.round(metrics.invoicedAmount / metrics.invoiceCount)
+                : 0,
+            grossProfit: metrics.grossProfit,
+            paymentsReceived: metrics.paymentsReceived,
+            outstandingBalance: metrics.outstandingBalance,
+            salesReturnCount: metrics.salesReturnCount,
+          },
+        };
+      }
+
+      if (input.dataset === "purchase") {
+        const metrics = await analystRepository.getPurchaseOverview(
+          period.fromDate,
+          period.toDate,
+        );
+
+        return {
+          dataset: input.dataset,
+          groupBy: input.groupBy,
+          period: periodResult,
+          basis: spec.basis,
+          metrics: {
+            invoiceCount: metrics.invoiceCount,
+            invoicedAmount: metrics.invoicedAmount,
+            averageInvoiceValue:
+              metrics.invoiceCount > 0
+                ? Math.round(metrics.invoicedAmount / metrics.invoiceCount)
+                : 0,
+            outstandingBalance: metrics.outstandingBalance,
+            paymentsMade: metrics.paymentsMade,
+          },
+        };
+      }
+
+      throw new AppError(
+        `Dataset '${input.dataset}' tidak mendukung groupBy summary.`,
+        400,
+      );
+    }
+
+    const sortBy = input.sortBy ?? spec.defaultSortBy;
+    if (!spec.sortableBy.includes(sortBy)) {
+      throw new AppError(
+        `sortBy '${sortBy}' tidak didukung untuk dataset '${input.dataset}' dan groupBy '${input.groupBy}'. Pilihan: ${spec.sortableBy.join(", ")}.`,
+        400,
+      );
+    }
+
+    const rawRows = await fetchReportRows(
+      input.dataset,
+      input.groupBy,
       period.fromDate,
       period.toDate,
     );
+    const rows = [...rawRows].sort((left, right) => {
+      const leftRecord = left as unknown as Record<string, unknown>;
+      const rightRecord = right as unknown as Record<string, unknown>;
+      const leftMetric = Number(leftRecord[sortBy] ?? 0);
+      const rightMetric = Number(rightRecord[sortBy] ?? 0);
+      if (rightMetric !== leftMetric) return rightMetric - leftMetric;
 
-    return {
-      period: { from: period.from, to: period.to, timezone: period.timezone },
-      invoicedAmount: metrics.invoicedAmount,
-      invoiceCount: metrics.invoiceCount,
-      averageInvoiceValue:
-        metrics.invoiceCount > 0
-          ? Math.round(metrics.invoicedAmount / metrics.invoiceCount)
-          : 0,
-      grossProfit: metrics.grossProfit,
-      paymentsReceived: metrics.paymentsReceived,
-      outstandingBalance: metrics.outstandingBalance,
-      salesReturnCount: metrics.salesReturnCount,
-      note: "Gross profit mengikuti definisi dashboard: (harga jual - harga pokok) x qty, belum memperhitungkan retur. outstandingBalance adalah sisa tagihan nota yang tanggalnya berada pada periode ini.",
-    };
-  },
-
-  async getSalesReport(
-    input: SalesReportInput,
-    timezone: string = DEFAULT_ANALYST_TIMEZONE,
-  ) {
-    const period = resolveDateRange(input, timezone);
+      return String(leftRecord[spec.labelKey] ?? "").localeCompare(
+        String(rightRecord[spec.labelKey] ?? ""),
+        "id",
+      );
+    });
     const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
-    const fetchLimit = limit + 1;
-
-    let rows: SalesReportRow[];
-    if (input.groupBy === "stock") {
-      rows = await analystRepository.getSalesByStock(
-        period.fromDate,
-        period.toDate,
-        fetchLimit,
-      );
-    } else if (input.groupBy === "salesperson") {
-      rows = await analystRepository.getSalesBySalesperson(
-        period.fromDate,
-        period.toDate,
-        fetchLimit,
-      );
-    } else if (input.groupBy === "client") {
-      rows = await analystRepository.getSalesByClient(
-        period.fromDate,
-        period.toDate,
-        fetchLimit,
-      );
-    } else {
-      throw new AppError("groupBy tidak didukung.", 400);
-    }
 
     return {
-      period: { from: period.from, to: period.to, timezone: period.timezone },
+      dataset: input.dataset,
       groupBy: input.groupBy,
-      basis: GROUP_BY_BASIS[input.groupBy],
+      period: periodResult,
+      basis: spec.basis,
+      sortBy,
       rows: rows.slice(0, limit),
       truncated: rows.length > limit,
       limit,
-      note: "Baris diurutkan dari revenue terbesar dan dibatasi limit; jangan menjumlahkan baris yang terpotong sebagai total keseluruhan.",
+      note: `Baris diurutkan dari ${sortBy} terbesar dan dibatasi limit; jangan menjumlahkan baris yang terpotong sebagai total keseluruhan.`,
     };
   },
 
@@ -532,69 +670,6 @@ export const analystService = {
       items: sorted.slice(0, limit),
       truncated: sorted.length > limit,
       limit,
-    };
-  },
-
-  async getPurchaseReport(
-    input: PurchaseReportInput = {},
-    timezone: string = DEFAULT_ANALYST_TIMEZONE,
-  ) {
-    const period = resolveDateRange(input, timezone);
-    const groupBy = input.groupBy ?? "summary";
-    const limit = clampLimit(input.limit, DEFAULT_TOOL_LIMIT, 50);
-
-    if (groupBy === "summary") {
-      const metrics = await analystRepository.getPurchaseOverview(
-        period.fromDate,
-        period.toDate,
-      );
-
-      return {
-        period: { from: period.from, to: period.to, timezone: period.timezone },
-        groupBy,
-        metrics: {
-          invoiceCount: metrics.invoiceCount,
-          invoicedAmount: metrics.invoicedAmount,
-          averageInvoiceValue:
-            metrics.invoiceCount > 0
-              ? Math.round(metrics.invoicedAmount / metrics.invoiceCount)
-              : 0,
-          outstandingBalance: metrics.outstandingBalance,
-          paymentsMade: metrics.paymentsMade,
-        },
-        note: "Nilai pembelian memakai invoice_value (setelah diskon faktur); paymentsMade adalah pembayaran pembelian yang tanggalnya berada pada periode ini.",
-      };
-    }
-
-    const fetchLimit = limit + 1;
-    let rows;
-    if (groupBy === "stock") {
-      rows = await analystRepository.getPurchasesByStock(
-        period.fromDate,
-        period.toDate,
-        fetchLimit,
-      );
-    } else if (groupBy === "client") {
-      rows = await analystRepository.getPurchasesByClient(
-        period.fromDate,
-        period.toDate,
-        fetchLimit,
-      );
-    } else {
-      throw new AppError("groupBy tidak didukung.", 400);
-    }
-
-    return {
-      period: { from: period.from, to: period.to, timezone: period.timezone },
-      groupBy,
-      basis:
-        groupBy === "client"
-          ? "invoicedAmount memakai nilai faktur pembelian (setelah diskon faktur)."
-          : "amount memakai total_price baris pembelian (sebelum diskon faktur); qtyPurchased dalam satuan barang.",
-      rows: rows.slice(0, limit),
-      truncated: rows.length > limit,
-      limit,
-      note: "Baris diurutkan dari nilai terbesar dan dibatasi limit; jangan menjumlahkan baris yang terpotong sebagai total keseluruhan.",
     };
   },
 

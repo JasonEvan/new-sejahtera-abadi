@@ -4,6 +4,11 @@ import timezonePlugin from "dayjs/plugin/timezone";
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
 import { DEFAULT_ANALYST_TIMEZONE } from "./analyst.context";
+import {
+  REPORT_DATASETS,
+  REPORT_GROUP_BY,
+  REPORT_SORT_SELECTIONS,
+} from "./analyst.semantic";
 
 dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
@@ -33,30 +38,36 @@ export const isoDateSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD")
   .refine(isValidIsoDate, "Tanggal tidak valid");
 
-export const dateRangeInputSchema = z.object({
-  from: isoDateSchema
-    .optional()
+export const reportInputSchema = z.object({
+  from: isoDateSchema.describe(
+    "Tanggal mulai (YYYY-MM-DD) pada timezone perusahaan. Wajib diisi; hitung tanggal relatif dari current date pada instruksi.",
+  ),
+  to: isoDateSchema.describe(
+    "Tanggal akhir inklusif (YYYY-MM-DD) pada timezone perusahaan. Wajib diisi.",
+  ),
+  dataset: z
+    .enum(REPORT_DATASETS)
     .describe(
-      "Tanggal mulai (YYYY-MM-DD) pada timezone perusahaan. Default: awal bulan berjalan.",
+      "sales untuk penjualan, purchase untuk pembelian, sales_purchase untuk gabungan nota jual+beli per barang.",
     ),
-  to: isoDateSchema
-    .optional()
-    .describe(
-      "Tanggal akhir inklusif (YYYY-MM-DD) pada timezone perusahaan. Default: hari ini.",
-    ),
-});
-
-export const salesReportInputSchema = dateRangeInputSchema.extend({
   groupBy: z
-    .enum(["client", "stock", "salesperson"])
-    .describe("Kelompokkan laporan penjualan berdasarkan client, stock, atau salesperson."),
+    .enum(REPORT_GROUP_BY)
+    .describe(
+      "summary untuk total periode, client, stock, atau salesperson. Ketersediaan: sales -> summary/client/stock/salesperson; purchase -> summary/client/stock; sales_purchase -> stock.",
+    ),
+  sortBy: z
+    .enum(REPORT_SORT_SELECTIONS)
+    .describe(
+      "Wajib diisi. Gunakan 'default' untuk urutan default dataset/groupBy (atau untuk groupBy summary), atau pilih metrik pengurut menurun yang didukung: invoiceCount, invoicedAmount, outstandingBalance, qtySold, revenue, grossProfit, qtyPurchased, amount, transactionCount, salesInvoiceCount, purchaseInvoiceCount, salesAmount, purchaseAmount.",
+    ),
   limit: z
     .number()
     .int()
     .min(1)
     .max(50)
-    .default(DEFAULT_TOOL_LIMIT)
-    .describe("Jumlah baris teratas yang dikembalikan (1-50, default 20)."),
+    .describe(
+      "Wajib diisi 1-50; gunakan 20 bila tidak ada preferensi (diabaikan untuk summary).",
+    ),
 });
 
 export const profitReportInputSchema = z.object({
@@ -67,8 +78,9 @@ export const profitReportInputSchema = z.object({
     .int()
     .min(1)
     .max(50)
-    .default(DEFAULT_TOOL_LIMIT)
-    .describe("Jumlah nota teratas berdasarkan profit (1-50, default 20)."),
+    .describe(
+      "Wajib diisi. Jumlah nota teratas berdasarkan profit (1-50); gunakan 20 bila tidak ada preferensi.",
+    ),
 });
 
 export const outstandingInputSchema = z.object({
@@ -76,25 +88,31 @@ export const outstandingInputSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .optional()
-    .describe("Nama client (boleh sebagian). Kosongkan untuk ringkasan per client."),
+    .nullable()
+    .describe(
+      "Nama client (boleh sebagian), atau null untuk ringkasan per client semua client.",
+    ),
   clientCity: z
     .string()
     .trim()
     .min(1)
-    .optional()
-    .describe("Kota client untuk mempersempit pencarian nama yang sama."),
+    .nullable()
+    .describe(
+      "Kota client untuk mempersempit pencarian nama yang sama, atau null bila tidak diperlukan.",
+    ),
   includePaid: z
     .boolean()
-    .optional()
-    .describe("Sertakan nota/client yang sudah lunas (default false)."),
+    .describe(
+      "Wajib true/false: true untuk menyertakan nota/client yang sudah lunas, false untuk hanya yang belum lunas.",
+    ),
   limit: z
     .number()
     .int()
     .min(1)
     .max(50)
-    .default(DEFAULT_TOOL_LIMIT)
-    .describe("Jumlah baris teratas (1-50, default 20)."),
+    .describe(
+      "Wajib diisi. Jumlah baris teratas (1-50); gunakan 20 bila tidak ada preferensi.",
+    ),
 });
 
 export const stockLevelsInputSchema = z.object({
@@ -102,19 +120,21 @@ export const stockLevelsInputSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .optional()
-    .describe("Cari nama barang (boleh sebagian)."),
+    .nullable()
+    .describe("Cari nama barang (boleh sebagian), atau null untuk semua barang."),
   lowStockOnly: z
     .boolean()
-    .optional()
-    .describe("Hanya tampilkan stok dengan ending_stock <= 5."),
+    .describe(
+      "Wajib true/false: true hanya stok dengan ending_stock <= 5, false untuk semua stok.",
+    ),
   limit: z
     .number()
     .int()
     .min(1)
     .max(100)
-    .default(50)
-    .describe("Jumlah barang maksimum (1-100, default 50)."),
+    .describe(
+      "Wajib diisi. Jumlah barang maksimum (1-100); gunakan 50 bila tidak ada preferensi.",
+    ),
 });
 
 export const inventoryLedgerInputSchema = z.object({
@@ -122,14 +142,17 @@ export const inventoryLedgerInputSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .describe("Nama barang (boleh sebagian; wajib jika ada lebih dari satu kecocokan)."),
+    .describe(
+      "Nama barang (boleh sebagian; wajib jika ada lebih dari satu kecocokan).",
+    ),
   limit: z
     .number()
     .int()
     .min(1)
     .max(100)
-    .default(50)
-    .describe("Jumlah transaksi terbaru yang ditampilkan (1-100, default 50)."),
+    .describe(
+      "Wajib diisi. Jumlah transaksi terbaru (1-100); gunakan 50 bila tidak ada preferensi.",
+    ),
 });
 
 export const assetValueInputSchema = z.object({
@@ -138,38 +161,29 @@ export const assetValueInputSchema = z.object({
     .int()
     .min(1)
     .max(50)
-    .default(DEFAULT_TOOL_LIMIT)
-    .describe("Jumlah barang teratas berdasarkan nilai aset (1-50, default 20)."),
-});
-
-export const purchaseReportInputSchema = dateRangeInputSchema.extend({
-  groupBy: z
-    .enum(["summary", "client", "stock"])
-    .default("summary")
     .describe(
-      "summary untuk total pembelian, client untuk daftar supplier teratas, stock untuk barang paling banyak dibeli.",
+      "Wajib diisi. Jumlah barang teratas berdasarkan nilai aset (1-50); gunakan 20 bila tidak ada preferensi.",
     ),
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(50)
-    .default(DEFAULT_TOOL_LIMIT)
-    .describe("Jumlah baris teratas (1-50, default 20)."),
 });
 
-export const returnsReportInputSchema = dateRangeInputSchema.extend({
+export const returnsReportInputSchema = z.object({
+  from: isoDateSchema.describe(
+    "Tanggal mulai retur (YYYY-MM-DD) pada timezone perusahaan. Wajib diisi; hitung tanggal relatif dari current date pada instruksi.",
+  ),
+  to: isoDateSchema.describe(
+    "Tanggal akhir inklusif retur (YYYY-MM-DD) pada timezone perusahaan. Wajib diisi.",
+  ),
   groupBy: z
     .enum(["client", "stock"])
-    .default("client")
-    .describe("Kelompokkan retur berdasarkan client atau stock."),
+    .describe("Wajib diisi: kelompokkan retur berdasarkan client atau stock."),
   limit: z
     .number()
     .int()
     .min(1)
     .max(50)
-    .default(DEFAULT_TOOL_LIMIT)
-    .describe("Jumlah baris teratas (1-50, default 20)."),
+    .describe(
+      "Wajib diisi. Jumlah baris teratas (1-50); gunakan 20 bila tidak ada preferensi.",
+    ),
 });
 
 export const clientSummaryInputSchema = z.object({
@@ -177,13 +191,17 @@ export const clientSummaryInputSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .describe("Nama client (boleh sebagian; wajib jika ada lebih dari satu kecocokan)."),
+    .describe(
+      "Nama client (boleh sebagian; wajib jika ada lebih dari satu kecocokan).",
+    ),
   clientCity: z
     .string()
     .trim()
     .min(1)
-    .optional()
-    .describe("Kota client untuk mempersempit pencarian nama yang sama."),
+    .nullable()
+    .describe(
+      "Kota client untuk mempersempit pencarian nama yang sama, atau null bila tidak diperlukan.",
+    ),
 });
 
 export type ResolvedDateRange = {

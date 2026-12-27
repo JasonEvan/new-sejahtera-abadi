@@ -142,6 +142,11 @@ permissions (`sales.view`, `purchase.view`, `profit-loss.view`,
 `sales.payment.view`, `purchase.payment.view`, `sales.return.view`,
 `purchase.return.view`, `client.view`, `stock.view`, `inventory-ledger.view`,
 `asset-value.view`). Access to the page and chat route requires `ai.analyst.view`.
+Flexible breakdowns, rankings, and period totals for sales and purchases use one
+semantic `get_report` tool (dataset, groupBy, sortBy, date range); combined
+sales+purchase item transaction counts require both `sales.view` and
+`purchase.view`. Specialized tools remain for reports with dedicated business
+rules such as Laporan Laba Rugi, inventory ledger, returns, and client balances.
 
 Configure these variables in `.env` and in your deployment environment:
 

@@ -25,13 +25,9 @@ type ToolLabel = {
 };
 
 const TOOL_LABELS: Record<string, ToolLabel> = {
-  get_business_overview: {
-    running: "Mengambil ringkasan bisnis",
-    done: "Ringkasan bisnis",
-  },
-  get_sales_report: {
-    running: "Menganalisis laporan penjualan",
-    done: "Laporan penjualan",
+  get_report: {
+    running: "Menganalisis laporan",
+    done: "Laporan analisis",
   },
   get_profit_report: {
     running: "Mengambil laporan laba",
@@ -56,10 +52,6 @@ const TOOL_LABELS: Record<string, ToolLabel> = {
   get_asset_value: {
     running: "Menghitung nilai aset",
     done: "Nilai aset",
-  },
-  get_purchase_report: {
-    running: "Mengambil laporan pembelian",
-    done: "Laporan pembelian",
   },
   get_sales_returns_report: {
     running: "Mengecek retur penjualan",

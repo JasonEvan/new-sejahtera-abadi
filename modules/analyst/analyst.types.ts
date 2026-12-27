@@ -1,7 +1,5 @@
 import type { UIMessage } from "ai";
 
-export type SalesGroupBy = "client" | "stock" | "salesperson";
-
 export interface AnalystThreadSummary {
   id: string;
   title: string;
@@ -16,11 +14,6 @@ export interface AnalystThreadDetail extends AnalystThreadSummary {
 export interface DateRangeInput {
   from?: string;
   to?: string;
-}
-
-export interface SalesReportInput extends DateRangeInput {
-  groupBy: SalesGroupBy;
-  limit?: number;
 }
 
 export interface ProfitReportInput {
@@ -48,13 +41,6 @@ export interface InventoryLedgerInput {
 }
 
 export interface AssetValueInput {
-  limit?: number;
-}
-
-export type PurchaseGroupBy = "summary" | "client" | "stock";
-
-export interface PurchaseReportInput extends DateRangeInput {
-  groupBy?: PurchaseGroupBy;
   limit?: number;
 }
 
@@ -88,11 +74,30 @@ export interface PurchasesByClientRow {
 export interface PurchasesByStockRow {
   stockName: string;
   unit: string | null;
+  invoiceCount: number;
   qtyPurchased: number;
   amount: number;
 }
 
-export type PurchaseReportRow = PurchasesByClientRow | PurchasesByStockRow;
+export interface ItemTransactionRow {
+  stockName: string;
+  unit: string | null;
+  transactionCount: number;
+  salesInvoiceCount: number;
+  purchaseInvoiceCount: number;
+  qtySold: number;
+  qtyPurchased: number;
+  salesAmount: number;
+  purchaseAmount: number;
+}
+
+export type ReportRow =
+  | SalesByClientRow
+  | SalesByStockRow
+  | SalesBySalespersonRow
+  | PurchasesByClientRow
+  | PurchasesByStockRow
+  | ItemTransactionRow;
 
 export interface ReturnSummaryMetrics {
   returnCount: number;
@@ -148,6 +153,7 @@ export interface SalesByClientRow {
 export interface SalesByStockRow {
   stockName: string;
   unit: string | null;
+  invoiceCount: number;
   qtySold: number;
   revenue: number;
   grossProfit: number;
@@ -160,11 +166,6 @@ export interface SalesBySalespersonRow {
   revenue: number;
   grossProfit: number;
 }
-
-export type SalesReportRow =
-  | SalesByClientRow
-  | SalesByStockRow
-  | SalesBySalespersonRow;
 
 export interface ClientMatch {
   id: number;

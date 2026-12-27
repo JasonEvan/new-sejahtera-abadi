@@ -40,5 +40,21 @@ describe("analyst context and prompt", () => {
     expect(instructions).toContain("read-only");
     expect(instructions).toContain("Always call the provided tools");
     expect(instructions).toContain("Never invent business numbers");
+    expect(instructions).toContain("sales_purchase");
+  });
+
+  it("lists only report datasets allowed by session permissions", () => {
+    const instructions = buildAnalystInstructions({
+      timezone: "Asia/Jakarta",
+      today: "2026-12-27",
+      permissions: ["sales.view"],
+    });
+
+    expect(instructions).toMatch(
+      /Available get_report datasets for this session:\s+sales\./,
+    );
+    expect(instructions).not.toMatch(
+      /Available get_report datasets for this session:\s+sales,\s+purchase/,
+    );
   });
 });

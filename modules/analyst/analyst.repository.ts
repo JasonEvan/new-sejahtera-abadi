@@ -131,7 +131,6 @@ export const analystRepository = {
   async getSalesByClient(
     fromDate: Date,
     toDate: Date,
-    limit: number,
   ): Promise<SalesByClientRow[]> {
     const revenueSql = sql<number>`COALESCE(SUM(${sales_orders.invoice_value}), 0)`;
 
@@ -154,20 +153,20 @@ export const analystRepository = {
           lte(sales_orders.invoice_date, toDate),
         ),
       )
-      .groupBy(clients.id, clients.name, clients.city)
-      .orderBy(desc(sql`COALESCE(SUM(${sales_orders.invoice_value}), 0)`))
-      .limit(limit);
+      .groupBy(clients.id, clients.name, clients.city);
   },
 
   async getSalesByStock(
     fromDate: Date,
     toDate: Date,
-    limit: number,
   ): Promise<SalesByStockRow[]> {
     return db
       .select({
         stockName: sql<string>`COALESCE(${stocks.name}, 'Tanpa barang')`,
         unit: stocks.unit,
+        invoiceCount: sql<number>`COUNT(DISTINCT ${sales_orders.id})`.mapWith(
+          Number,
+        ),
         qtySold: sql<number>`COALESCE(SUM(${sales_order_lines.qty}), 0)`.mapWith(
           Number,
         ),
@@ -192,15 +191,12 @@ export const analystRepository = {
           lte(sales_orders.invoice_date, toDate),
         ),
       )
-      .groupBy(stocks.id, stocks.name, stocks.unit)
-      .orderBy(desc(sql`COALESCE(SUM(${sales_order_lines.total_price}), 0)`))
-      .limit(limit);
+      .groupBy(stocks.id, stocks.name, stocks.unit);
   },
 
   async getSalesBySalesperson(
     fromDate: Date,
     toDate: Date,
-    limit: number,
   ): Promise<SalesBySalespersonRow[]> {
     return db
       .select({
@@ -237,9 +233,7 @@ export const analystRepository = {
           lte(sales_orders.invoice_date, toDate),
         ),
       )
-      .groupBy(salespersons.id, salespersons.name)
-      .orderBy(desc(sql`COALESCE(SUM(${sales_order_lines.total_price}), 0)`))
-      .limit(limit);
+      .groupBy(salespersons.id, salespersons.name);
   },
 
   findClientsByName(
@@ -359,7 +353,6 @@ export const analystRepository = {
   async getPurchasesByClient(
     fromDate: Date,
     toDate: Date,
-    limit: number,
   ): Promise<PurchasesByClientRow[]> {
     return db
       .select({
@@ -383,20 +376,20 @@ export const analystRepository = {
           lte(purchase_orders.invoice_date, toDate),
         ),
       )
-      .groupBy(clients.id, clients.name, clients.city)
-      .orderBy(desc(sql`COALESCE(SUM(${purchase_orders.invoice_value}), 0)`))
-      .limit(limit);
+      .groupBy(clients.id, clients.name, clients.city);
   },
 
   async getPurchasesByStock(
     fromDate: Date,
     toDate: Date,
-    limit: number,
   ): Promise<PurchasesByStockRow[]> {
     return db
       .select({
         stockName: sql<string>`COALESCE(${stocks.name}, 'Tanpa barang')`,
         unit: stocks.unit,
+        invoiceCount: sql<number>`COUNT(DISTINCT ${purchase_orders.id})`.mapWith(
+          Number,
+        ),
         qtyPurchased:
           sql<number>`COALESCE(SUM(${purchase_order_lines.qty}), 0)`.mapWith(
             Number,
@@ -418,9 +411,7 @@ export const analystRepository = {
           lte(purchase_orders.invoice_date, toDate),
         ),
       )
-      .groupBy(stocks.id, stocks.name, stocks.unit)
-      .orderBy(desc(sql`COALESCE(SUM(${purchase_order_lines.total_price}), 0)`))
-      .limit(limit);
+      .groupBy(stocks.id, stocks.name, stocks.unit);
   },
 
   async getSalesReturnsOverview(

@@ -6,8 +6,8 @@ import {
   clampLimit,
   isValidIsoDate,
   normalizeDisplayDate,
+  reportInputSchema,
   resolveDateRange,
-  salesReportInputSchema,
 } from "./analyst.validation";
 
 dayjs.extend(utc);
@@ -88,15 +88,44 @@ describe("analyst validation", () => {
     expect(clampLimit(0, 20, 50)).toBe(1);
     expect(clampLimit(999, 20, 50)).toBe(50);
 
-    expect(salesReportInputSchema.parse({ groupBy: "client" })).toEqual({
+    const baseReportInput = {
+      from: "2026-05-01",
+      to: "2026-05-31",
+      dataset: "sales",
       groupBy: "client",
+      sortBy: "default",
       limit: 20,
+    };
+    expect(reportInputSchema.parse(baseReportInput)).toEqual(baseReportInput);
+    expect(
+      reportInputSchema.parse({
+        ...baseReportInput,
+        dataset: "sales_purchase",
+        groupBy: "stock",
+        sortBy: "transactionCount",
+      }),
+    ).toMatchObject({
+      dataset: "sales_purchase",
+      groupBy: "stock",
+      sortBy: "transactionCount",
     });
     expect(() =>
-      salesReportInputSchema.parse({ groupBy: "client", limit: 51 }),
+      reportInputSchema.parse({
+        dataset: "sales",
+        groupBy: "client",
+      }),
     ).toThrow();
     expect(() =>
-      salesReportInputSchema.parse({ groupBy: "unknown" }),
+      reportInputSchema.parse({ ...baseReportInput, limit: 51 }),
+    ).toThrow();
+    expect(() =>
+      reportInputSchema.parse({ ...baseReportInput, dataset: "unknown" }),
+    ).toThrow();
+    expect(() =>
+      reportInputSchema.parse({ ...baseReportInput, groupBy: "unknown" }),
+    ).toThrow();
+    expect(() =>
+      reportInputSchema.parse({ ...baseReportInput, sortBy: "unknown" }),
     ).toThrow();
   });
 });

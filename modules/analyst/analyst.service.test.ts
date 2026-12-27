@@ -45,8 +45,8 @@ describe("analyst service", () => {
     jest.clearAllMocks();
   });
 
-  describe("getBusinessOverview", () => {
-    it("resolves the period, maps metrics, and rounds average invoice value", async () => {
+  describe("getReport", () => {
+    it("returns sales summary metrics with resolved period and rounded average", async () => {
       mockedRepo.getSalesOverview.mockResolvedValueOnce({
         invoiceCount: 3,
         invoicedAmount: 1000,
@@ -56,62 +56,87 @@ describe("analyst service", () => {
         salesReturnCount: 1,
       });
 
-      const result = await analystService.getBusinessOverview(
-        { from: "2026-12-01", to: "2026-12-31" },
+      const result = await analystService.getReport(
+        {
+          dataset: "sales",
+          groupBy: "summary",
+          from: "2026-12-01",
+          to: "2026-12-31",
+        },
         "Asia/Jakarta",
       );
 
-      expect(mockedRepo.getSalesOverview).toHaveBeenCalledTimes(1);
       const [fromDate, toDate] = mockedRepo.getSalesOverview.mock.calls[0];
       expect(fromDate.toISOString()).toBe("2026-11-30T17:00:00.000Z");
       expect(toDate.toISOString()).toBe("2026-12-31T16:59:59.999Z");
       expect(result).toMatchObject({
+        dataset: "sales",
+        groupBy: "summary",
         period: {
           from: "2026-12-01",
           to: "2026-12-31",
           timezone: "Asia/Jakarta",
         },
-        invoicedAmount: 1000,
-        invoiceCount: 3,
-        averageInvoiceValue: 333,
-        grossProfit: 300,
-        paymentsReceived: 400,
-        outstandingBalance: 200,
-        salesReturnCount: 1,
+        metrics: {
+          invoiceCount: 3,
+          invoicedAmount: 1000,
+          averageInvoiceValue: 333,
+          grossProfit: 300,
+          paymentsReceived: 400,
+          outstandingBalance: 200,
+          salesReturnCount: 1,
+        },
       });
+      expect(result.basis).toContain("dashboard");
     });
 
-    it("returns zero average when there are no invoices", async () => {
-      mockedRepo.getSalesOverview.mockResolvedValueOnce({
+    it("returns purchase summary metrics and zero average without invoices", async () => {
+      mockedRepo.getPurchaseOverview.mockResolvedValueOnce({
         invoiceCount: 0,
         invoicedAmount: 0,
         outstandingBalance: 0,
-        grossProfit: 0,
-        paymentsReceived: 0,
-        salesReturnCount: 0,
+        paymentsMade: 0,
       });
 
-      const result = await analystService.getBusinessOverview({});
-      expect(result.averageInvoiceValue).toBe(0);
-    });
-  });
-
-  describe("getSalesReport", () => {
-    it("fetches one extra row to detect truncation for client grouping", async () => {
-      mockedRepo.getSalesByClient.mockResolvedValueOnce([
+      const result = await analystService.getReport(
         {
-          clientName: "A",
-          clientCity: "Jakarta",
-          invoiceCount: 2,
-          invoicedAmount: 300,
-          outstandingBalance: 100,
+          dataset: "purchase",
+          groupBy: "summary",
+          from: "2026-05-01",
+          to: "2026-05-31",
         },
+        "Asia/Jakarta",
+      );
+
+      expect(result).toMatchObject({
+        dataset: "purchase",
+        groupBy: "summary",
+        metrics: {
+          invoiceCount: 0,
+          invoicedAmount: 0,
+          averageInvoiceValue: 0,
+          outstandingBalance: 0,
+          paymentsMade: 0,
+        },
+      });
+      expect(result.basis).toContain("pembayaran pembelian");
+    });
+
+    it("sorts sales client rows by default metric and detects truncation", async () => {
+      mockedRepo.getSalesByClient.mockResolvedValueOnce([
         {
           clientName: "B",
           clientCity: "Bandung",
           invoiceCount: 1,
           invoicedAmount: 200,
           outstandingBalance: 0,
+        },
+        {
+          clientName: "A",
+          clientCity: "Jakarta",
+          invoiceCount: 2,
+          invoicedAmount: 300,
+          outstandingBalance: 100,
         },
         {
           clientName: "C",
@@ -122,7 +147,8 @@ describe("analyst service", () => {
         },
       ]);
 
-      const result = await analystService.getSalesReport({
+      const result = await analystService.getReport({
+        dataset: "sales",
         groupBy: "client",
         from: "2026-12-01",
         to: "2026-12-31",
@@ -132,43 +158,294 @@ describe("analyst service", () => {
       expect(mockedRepo.getSalesByClient).toHaveBeenCalledWith(
         expect.any(Date),
         expect.any(Date),
-        3,
       );
-      expect(result.rows).toHaveLength(2);
-      expect(result.truncated).toBe(true);
-      expect(result.groupBy).toBe("client");
-      expect(result.basis).toContain("nilai faktur");
+      expect(result).toMatchObject({
+        dataset: "sales",
+        groupBy: "client",
+        sortBy: "invoicedAmount",
+        truncated: true,
+        limit: 2,
+      });
+      expect(result.rows).toMatchObject([
+        { clientName: "A" },
+        { clientName: "B" },
+      ]);
+      expect(result.basis).toContain("diskon faktur");
     });
 
-    it("routes stock and salesperson groupings to their repositories", async () => {
-      mockedRepo.getSalesByStock.mockResolvedValueOnce([]);
-      mockedRepo.getSalesBySalesperson.mockResolvedValueOnce([]);
+    it("supports custom sortBy rankings for sales stock rows", async () => {
+      mockedRepo.getSalesByStock.mockResolvedValueOnce([
+        {
+          stockName: "A",
+          unit: "kg",
+          invoiceCount: 1,
+          qtySold: 10,
+          revenue: 1000,
+          grossProfit: 200,
+        },
+        {
+          stockName: "B",
+          unit: "pcs",
+          invoiceCount: 3,
+          qtySold: 2,
+          revenue: 100,
+          grossProfit: 10,
+        },
+      ]);
 
-      const stockResult = await analystService.getSalesReport({
+      const result = await analystService.getReport({
+        dataset: "sales",
         groupBy: "stock",
-      });
-      const salesResult = await analystService.getSalesReport({
-        groupBy: "salesperson",
+        sortBy: "invoiceCount",
+        limit: 1,
       });
 
       expect(mockedRepo.getSalesByStock).toHaveBeenCalledWith(
         expect.any(Date),
         expect.any(Date),
-        21,
       );
+      expect(result.sortBy).toBe("invoiceCount");
+      expect(result.rows).toHaveLength(1);
+      expect(result.rows?.[0]).toMatchObject({ stockName: "B" });
+      expect(result.truncated).toBe(true);
+    });
+
+    it("routes salesperson breakdown to its repository", async () => {
+      mockedRepo.getSalesBySalesperson.mockResolvedValueOnce([]);
+
+      const result = await analystService.getReport({
+        dataset: "sales",
+        groupBy: "salesperson",
+      });
+
       expect(mockedRepo.getSalesBySalesperson).toHaveBeenCalledWith(
         expect.any(Date),
         expect.any(Date),
-        21,
       );
-      expect(stockResult.truncated).toBe(false);
-      expect(salesResult.basis).toContain("salesperson");
+      expect(result.truncated).toBe(false);
+      expect(result.basis).toContain("salesperson");
     });
 
-    it("rejects an unsupported groupBy", async () => {
+    it("returns sorted and truncated purchase supplier and stock rows", async () => {
+      mockedRepo.getPurchasesByClient.mockResolvedValueOnce([
+        {
+          clientName: "Supplier B",
+          clientCity: "Bandung",
+          invoiceCount: 1,
+          invoicedAmount: 200,
+          outstandingBalance: 0,
+        },
+        {
+          clientName: "Supplier A",
+          clientCity: "Jakarta",
+          invoiceCount: 2,
+          invoicedAmount: 300,
+          outstandingBalance: 100,
+        },
+        {
+          clientName: "Supplier C",
+          clientCity: "Surabaya",
+          invoiceCount: 1,
+          invoicedAmount: 100,
+          outstandingBalance: 0,
+        },
+      ]);
+      mockedRepo.getPurchasesByStock.mockResolvedValueOnce([
+        {
+          stockName: "X",
+          unit: "pcs",
+          invoiceCount: 1,
+          qtyPurchased: 10,
+          amount: 1000,
+        },
+        {
+          stockName: "Y",
+          unit: "pcs",
+          invoiceCount: 2,
+          qtyPurchased: 5,
+          amount: 500,
+        },
+      ]);
+
+      const clientResult = await analystService.getReport({
+        dataset: "purchase",
+        groupBy: "client",
+        limit: 2,
+      });
+      const stockResult = await analystService.getReport({
+        dataset: "purchase",
+        groupBy: "stock",
+        sortBy: "invoiceCount",
+        limit: 1,
+      });
+
+      expect(mockedRepo.getPurchasesByClient).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+      );
+      expect(mockedRepo.getPurchasesByStock).toHaveBeenCalledWith(
+        expect.any(Date),
+        expect.any(Date),
+      );
+      expect(clientResult.rows).toHaveLength(2);
+      expect(clientResult.rows).toMatchObject([
+        { clientName: "Supplier A" },
+        { clientName: "Supplier B" },
+      ]);
+      expect(clientResult.truncated).toBe(true);
+      expect(clientResult.basis).toContain("supplier");
+      expect(stockResult.rows?.[0]).toMatchObject({ stockName: "Y" });
+      expect(stockResult.sortBy).toBe("invoiceCount");
+      expect(stockResult.basis).toContain("total_price");
+    });
+
+    it("merges sales and purchase stock rows for combined transaction counts", async () => {
+      mockedRepo.getSalesByStock.mockResolvedValueOnce([
+        {
+          stockName: "A",
+          unit: "kg",
+          invoiceCount: 3,
+          qtySold: 10,
+          revenue: 1000,
+          grossProfit: 200,
+        },
+        {
+          stockName: "B",
+          unit: "pcs",
+          invoiceCount: 1,
+          qtySold: 2,
+          revenue: 100,
+          grossProfit: 10,
+        },
+        {
+          stockName: "C",
+          unit: "box",
+          invoiceCount: 1,
+          qtySold: 3,
+          revenue: 300,
+          grossProfit: 30,
+        },
+      ]);
+      mockedRepo.getPurchasesByStock.mockResolvedValueOnce([
+        {
+          stockName: "A",
+          unit: "kg",
+          invoiceCount: 2,
+          qtyPurchased: 4,
+          amount: 400,
+        },
+        {
+          stockName: "B",
+          unit: "pcs",
+          invoiceCount: 4,
+          qtyPurchased: 8,
+          amount: 800,
+        },
+        {
+          stockName: "E",
+          unit: "ltr",
+          invoiceCount: 2,
+          qtyPurchased: 1,
+          amount: 50,
+        },
+      ]);
+
+      const result = await analystService.getReport({
+        dataset: "sales_purchase",
+        groupBy: "stock",
+        from: "2026-05-01",
+        to: "2026-05-31",
+        limit: 2,
+      });
+
+      expect(result).toMatchObject({
+        dataset: "sales_purchase",
+        groupBy: "stock",
+        sortBy: "transactionCount",
+        truncated: true,
+        limit: 2,
+      });
+      expect(result.basis).toContain("retur tidak dihitung");
+      expect(result.rows).toEqual([
+        {
+          stockName: "A",
+          unit: "kg",
+          transactionCount: 5,
+          salesInvoiceCount: 3,
+          purchaseInvoiceCount: 2,
+          qtySold: 10,
+          qtyPurchased: 4,
+          salesAmount: 1000,
+          purchaseAmount: 400,
+        },
+        {
+          stockName: "B",
+          unit: "pcs",
+          transactionCount: 5,
+          salesInvoiceCount: 1,
+          purchaseInvoiceCount: 4,
+          qtySold: 2,
+          qtyPurchased: 8,
+          salesAmount: 100,
+          purchaseAmount: 800,
+        },
+      ]);
+    });
+
+    it("keeps purchase-only items when merging combined transaction rows", async () => {
+      mockedRepo.getSalesByStock.mockResolvedValueOnce([]);
+      mockedRepo.getPurchasesByStock.mockResolvedValueOnce([
+        {
+          stockName: "E",
+          unit: "ltr",
+          invoiceCount: 2,
+          qtyPurchased: 5,
+          amount: 250,
+        },
+      ]);
+
+      const result = await analystService.getReport({
+        dataset: "sales_purchase",
+        groupBy: "stock",
+      });
+
+      expect(result.truncated).toBe(false);
+      expect(result.rows).toEqual([
+        {
+          stockName: "E",
+          unit: "ltr",
+          transactionCount: 2,
+          salesInvoiceCount: 0,
+          purchaseInvoiceCount: 2,
+          qtySold: 0,
+          qtyPurchased: 5,
+          salesAmount: 0,
+          purchaseAmount: 250,
+        },
+      ]);
+    });
+
+    it("rejects unsupported dataset/groupBy combinations", async () => {
       await expect(
-        analystService.getSalesReport({
-          groupBy: "unknown" as never,
+        analystService.getReport({
+          dataset: "purchase",
+          groupBy: "salesperson",
+        }),
+      ).rejects.toBeInstanceOf(AppError);
+      await expect(
+        analystService.getReport({
+          dataset: "sales_purchase",
+          groupBy: "client",
+        }),
+      ).rejects.toBeInstanceOf(AppError);
+    });
+
+    it("rejects unsupported sortBy metrics for row reports", async () => {
+      await expect(
+        analystService.getReport({
+          dataset: "sales",
+          groupBy: "stock",
+          sortBy: "transactionCount",
         }),
       ).rejects.toBeInstanceOf(AppError);
     });
@@ -714,97 +991,6 @@ describe("analyst service", () => {
         limit: 2,
       });
       expect(result.items.map((item) => item.itemName)).toEqual(["B", "A"]);
-    });
-  });
-
-  describe("getPurchaseReport", () => {
-    it("returns purchase summary metrics with rounded average invoice value", async () => {
-      mockedRepo.getPurchaseOverview.mockResolvedValueOnce({
-        invoiceCount: 3,
-        invoicedAmount: 1000,
-        outstandingBalance: 400,
-        paymentsMade: 250,
-      });
-
-      const result = await analystService.getPurchaseReport(
-        { from: "2026-05-01", to: "2026-05-31" },
-        "Asia/Jakarta",
-      );
-
-      expect(result).toMatchObject({
-        period: {
-          from: "2026-05-01",
-          to: "2026-05-31",
-          timezone: "Asia/Jakarta",
-        },
-        groupBy: "summary",
-        metrics: {
-          invoiceCount: 3,
-          invoicedAmount: 1000,
-          averageInvoiceValue: 333,
-          outstandingBalance: 400,
-          paymentsMade: 250,
-        },
-      });
-    });
-
-    it("returns truncated supplier and stock rows with fetch limit + 1", async () => {
-      mockedRepo.getPurchasesByClient.mockResolvedValueOnce([
-        {
-          clientName: "Supplier A",
-          clientCity: "Jakarta",
-          invoiceCount: 2,
-          invoicedAmount: 300,
-          outstandingBalance: 100,
-        },
-        {
-          clientName: "Supplier B",
-          clientCity: "Bandung",
-          invoiceCount: 1,
-          invoicedAmount: 200,
-          outstandingBalance: 0,
-        },
-        {
-          clientName: "Supplier C",
-          clientCity: "Surabaya",
-          invoiceCount: 1,
-          invoicedAmount: 100,
-          outstandingBalance: 0,
-        },
-      ]);
-      mockedRepo.getPurchasesByStock.mockResolvedValueOnce([]);
-
-      const clientResult = await analystService.getPurchaseReport({
-        groupBy: "client",
-        limit: 2,
-      });
-      const stockResult = await analystService.getPurchaseReport({
-        groupBy: "stock",
-      });
-
-      expect(mockedRepo.getPurchasesByClient).toHaveBeenCalledWith(
-        expect.any(Date),
-        expect.any(Date),
-        3,
-      );
-      expect(mockedRepo.getPurchasesByStock).toHaveBeenCalledWith(
-        expect.any(Date),
-        expect.any(Date),
-        21,
-      );
-      expect(clientResult.rows).toHaveLength(2);
-      expect(clientResult.truncated).toBe(true);
-      expect(clientResult.basis).toContain("nilai faktur");
-      expect(stockResult.basis).toContain("total_price");
-      expect(stockResult.truncated).toBe(false);
-    });
-
-    it("rejects an unsupported groupBy", async () => {
-      await expect(
-        analystService.getPurchaseReport({
-          groupBy: "unknown" as never,
-        }),
-      ).rejects.toBeInstanceOf(AppError);
     });
   });
 
