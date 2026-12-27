@@ -1,4 +1,5 @@
 import {
+  Bot,
   Database,
   Eye,
   LayoutDashboard,
@@ -33,6 +34,12 @@ export const sidebarItems: SidebarItem[] = [
     url: "/",
     icon: LayoutDashboard,
     permission: "dashboard.view",
+  },
+  {
+    title: "AI Analyst",
+    url: "/ai-analyst",
+    icon: Bot,
+    permission: "ai.analyst.view",
   },
   {
     title: "Master",

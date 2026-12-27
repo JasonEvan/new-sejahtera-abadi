@@ -230,6 +230,11 @@ async function seed() {
         module: "reports",
       },
       {
+        name: "ai.analyst.view",
+        display_name: "Lihat AI Analyst",
+        module: "ai-analyst",
+      },
+      {
         name: "profit-loss.view",
         display_name: "Lihat Laba Rugi",
         module: "reports",

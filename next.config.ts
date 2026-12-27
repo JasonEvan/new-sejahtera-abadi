@@ -5,7 +5,7 @@ import { requireJwtSecret } from "./lib/jwt-secret";
 const nextConfig: NextConfig = {
   devIndicators: false,
   // Serwist's Turbopack route uses the native esbuild binary.
-  serverExternalPackages: ["esbuild"],
+  serverExternalPackages: ["esbuild", "@mastra/*"],
   async headers() {
     return [
       {
