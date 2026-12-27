@@ -1,4 +1,17 @@
+import type { UIMessage } from "ai";
+
 export type SalesGroupBy = "client" | "stock" | "salesperson";
+
+export interface AnalystThreadSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AnalystThreadDetail extends AnalystThreadSummary {
+  messages: UIMessage[];
+}
 
 export interface DateRangeInput {
   from?: string;

@@ -2,11 +2,13 @@ import {
   bigint,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   serial,
   timestamp,
   unique,
+  uuid,
   varchar,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
@@ -448,6 +450,34 @@ export const purchase_return_lines = pgTable(
     ),
     index("idx_purchase_return_lines_purchase_order_line_id").on(
       table.purchase_order_line_id,
+    ),
+  ],
+);
+
+// ==========================================
+// AI ANALYST MODULE
+// ==========================================
+
+export const ai_analyst_threads = pgTable(
+  "ai_analyst_threads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    user_id: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 120 }).notNull().default("Percakapan baru"),
+    messages: jsonb("messages").$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    created_at: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("idx_ai_analyst_threads_user_updated").on(
+      table.user_id,
+      table.updated_at,
     ),
   ],
 );

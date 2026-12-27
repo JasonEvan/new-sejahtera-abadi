@@ -154,6 +154,10 @@ AI_ANALYST_MODEL=groq/openai/gpt-oss-120b
 - Run `pnpm db:seed` to add the `ai.analyst.view` permission, then assign it to
   roles from the Role settings page. Users must sign in again after a role
   change because the page guard reads permissions from the session token.
+- Run `pnpm db:migrate` to create the `ai_analyst_threads` table. Conversations
+  are saved automatically after each completed answer in the sidebar history,
+  scoped to the signed-in user; each user can only load, update, or delete their
+  own threads.
 - Chat requests are rate limited in memory per user (20 requests per minute per
   server instance). For multi-instance deployments, use a shared external rate
   limiter in front of the route.
