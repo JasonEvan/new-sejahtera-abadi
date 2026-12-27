@@ -13,6 +13,7 @@ A modern, full-stack management application built with Next.js, designed for eff
 - **Tables**: [TanStack Table](https://tanstack.com/table/latest)
 - **Forms**: [React Hook Form](https://react-hook-form.com/) with [Zod](https://zod.dev/) validation
 - **Reporting**: [ExcelJS](https://github.com/exceljs/exceljs) for exports, [jsPDF](https://github.com/parallax/jsPDF) for PDF generation
+- **AI Analyst**: [Mastra](https://mastra.ai/) agent + [assistant-ui](https://www.assistant-ui.com/) chat with Groq models (read-only, permission-aware tools)
 
 ## ✨ Key Features
 
@@ -58,7 +59,7 @@ Pada formulir penjualan dan edit penjualan, pilihan barang muncul di bawah field
 
 ### Prerequisites
 
-- Node.js 20.9+
+- Node.js 22.13+ (required by `@mastra/core`)
 - [pnpm](https://pnpm.io/installation) (use the version pinned in `package.json`)
 - PostgreSQL database
 
@@ -132,6 +133,32 @@ After the owner approves, continue in the same browser that requested login.
 The browser can claim the approval once within one hour of the request.
 Login requests started before this update must be restarted. Remembered
 browsers need their `device_token` cookie; clearing it requires a new approval.
+
+## AI Analyst (Groq)
+
+The AI Analyst page (`/ai-analyst`) answers read-only business questions using
+Mastra tools whose access follows the signed-in user's existing module
+permissions (`sales.view`, `profit-loss.view`, `sales.payment.view`,
+`purchase.payment.view`, `stock.view`, `inventory-ledger.view`,
+`asset-value.view`). Access to the page and chat route requires `ai.analyst.view`.
+
+Configure these variables in `.env` and in your deployment environment:
+
+```dotenv
+GROQ_API_KEY=gsk_your_api_key
+AI_ANALYST_MODEL=groq/openai/gpt-oss-120b
+```
+
+- `GROQ_API_KEY` is server-only; never expose it as `NEXT_PUBLIC_*`.
+- `AI_ANALYST_MODEL` is optional and defaults to `groq/openai/gpt-oss-120b`.
+- Run `pnpm db:seed` to add the `ai.analyst.view` permission, then assign it to
+  roles from the Role settings page. Users must sign in again after a role
+  change because the page guard reads permissions from the session token.
+- Chat requests are rate limited in memory per user (20 requests per minute per
+  server instance). For multi-instance deployments, use a shared external rate
+  limiter in front of the route.
+- Business data from tool results is sent to Groq to generate answers. Review
+  data-sharing requirements before enabling the feature in production.
 
 ## Access Controls
 
