@@ -11,6 +11,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   CalendarDays,
+  Download,
   Info,
   ReceiptText,
   Search,
@@ -40,6 +41,7 @@ export default function CashReportContent() {
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
   const [params, setParams] = useState({ start: today(), end: today() });
+  const [isExporting, setIsExporting] = useState(false);
 
   const { data: report, isLoading, isError, error } = useGetCashReport(
     params.start,
@@ -76,6 +78,53 @@ export default function CashReportContent() {
     setStartDate(start);
     setEndDate(end);
     setParams({ start, end });
+  }
+
+  async function handleDownloadExcel() {
+    setIsExporting(true);
+
+    try {
+      const query = new URLSearchParams({
+        start_date: params.start,
+        end_date: params.end,
+      });
+      const response = await fetch(
+        `/api/export/cash-report?${query.toString()}`,
+      );
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(payload?.error || "Gagal mengunduh laporan kas");
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get("content-disposition") || "";
+      const matchedFileName = disposition.match(/filename="?([^";]+)"?/i)?.[1];
+      const filename =
+        matchedFileName ||
+        `Laporan-Kas-${params.start}_sd_${params.end}.xlsx`;
+
+      const downloadUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = downloadUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(downloadUrl);
+
+      toast.success("Laporan kas berhasil diunduh", {
+        position: "bottom-right",
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Gagal mengunduh laporan kas";
+      toast.error(message, { position: "bottom-right" });
+    } finally {
+      setIsExporting(false);
+    }
   }
 
   const presets = [
@@ -189,6 +238,15 @@ export default function CashReportContent() {
             </div>
             <Button type="submit">
               <Search /> Tampilkan
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleDownloadExcel}
+              disabled={!report || isLoading || isExporting}
+            >
+              <Download />
+              {isExporting ? "Mengunduh..." : "Download Excel"}
             </Button>
           </form>
         </CardContent>
