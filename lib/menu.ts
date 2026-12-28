@@ -1,4 +1,5 @@
 import {
+  Banknote,
   Bot,
   Database,
   Eye,
@@ -74,6 +75,19 @@ export const sidebarItems: SidebarItem[] = [
         title: "Piutang",
         url: "/receivables",
         permission: "sales.payment.create",
+      },
+    ],
+  },
+  {
+    title: "Kas",
+    icon: Banknote,
+    permission: "cash.view",
+    children: [
+      { title: "Buku Kas", url: "/cash", permission: "cash.view" },
+      {
+        title: "Laporan Kas",
+        url: "/view/cash-report",
+        permission: "cash.view",
       },
     ],
   },

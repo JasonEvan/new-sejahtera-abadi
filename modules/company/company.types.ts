@@ -3,6 +3,7 @@ export type CompanySettings = {
   name: string;
   address: string;
   timezone: string;
+  opening_balance: number;
 };
 
 export type UpdateCompanySettingsInput = Omit<CompanySettings, "id">;

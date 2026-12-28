@@ -31,6 +31,7 @@ export default function CompanySettingsForm() {
       name: "",
       address: "",
       timezone: "Asia/Jakarta",
+      opening_balance: 0,
     },
   });
 
@@ -40,6 +41,7 @@ export default function CompanySettingsForm() {
         name: settings.name,
         address: settings.address,
         timezone: settings.timezone,
+        opening_balance: settings.opening_balance ?? 0,
       });
     }
   }, [settings, reset]);
@@ -82,6 +84,19 @@ export default function CompanySettingsForm() {
             />
             {errors.address && (
               <FieldError>{errors.address.message}</FieldError>
+            )}
+          </Field>
+
+          <Field>
+            <FieldLabel>Saldo Awal Kas</FieldLabel>
+            <Input
+              type="number"
+              {...register("opening_balance", { valueAsNumber: true })}
+              placeholder="0"
+              className="h-12 rounded-xl"
+            />
+            {errors.opening_balance && (
+              <FieldError>{errors.opening_balance.message}</FieldError>
             )}
           </Field>
 

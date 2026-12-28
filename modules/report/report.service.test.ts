@@ -43,6 +43,7 @@ describe("report.service", () => {
       name: "Test Company",
       address: "Test Address",
       timezone: "Asia/Jakarta",
+      opening_balance: 0,
     });
   });
 

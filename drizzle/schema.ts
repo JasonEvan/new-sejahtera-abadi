@@ -188,7 +188,37 @@ export const company_settings = pgTable("company_settings", {
   name: varchar("name", { length: 255 }).notNull().default("Sejahtera Abadi"),
   address: varchar("address", { length: 500 }).notNull().default(""),
   timezone: varchar("timezone", { length: 50 }).notNull().default("Asia/Jakarta"),
+  opening_balance: integer("opening_balance").notNull().default(0),
 });
+
+// ==========================================
+// CASH MODULE
+// ==========================================
+
+export const cash_entries = pgTable(
+  "cash_entries",
+  {
+    id: serial("id").primaryKey(),
+    entry_date: timestamp("entry_date", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+    type: varchar("type", { length: 3 }).notNull(),
+    description: varchar("description", { length: 500 }).notNull().default(""),
+    amount: integer("amount").notNull(),
+    created_by: integer("created_by").references(() => users.id),
+    created_at: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("idx_cash_entries_entry_date").on(table.entry_date),
+    index("idx_cash_entries_type_entry_date").on(table.type, table.entry_date),
+  ],
+);
 
 // ==========================================
 // SALES MODULE

@@ -219,6 +219,10 @@ async function seed() {
         display_name: "Hapus Retur Pembelian",
         module: "purchase",
       },
+      { name: "cash.view", display_name: "Lihat Kas", module: "cash" },
+      { name: "cash.create", display_name: "Tambah Kas", module: "cash" },
+      { name: "cash.update", display_name: "Edit Kas", module: "cash" },
+      { name: "cash.delete", display_name: "Hapus Kas", module: "cash" },
       {
         name: "inventory-ledger.view",
         display_name: "Lihat Buku Besar Persediaan",
