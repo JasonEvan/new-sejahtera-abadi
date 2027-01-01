@@ -7,6 +7,7 @@ import {
 } from "@/modules/analyst/analyst.permissions";
 import { assertReportDatasetPermission } from "@/modules/analyst/analyst.semantic";
 import { analystService } from "@/modules/analyst/analyst.service";
+import { queryTransactions, transactionQuerySchema } from "@/modules/analyst/analyst.query";
 import {
   assetValueInputSchema,
   clientSummaryInputSchema,
@@ -41,6 +42,18 @@ export const analystTools = {
         },
         timezone,
       );
+    },
+  }),
+
+  query_transactions: createTool({
+    id: "query_transactions",
+    description:
+      "Explore sales or purchase invoice lines: historical unit prices, client/supplier and item breakdowns, trends, distinct values and invoice details. from/to inclusive YYYY-MM-DD or both null for all retained history. Use [] for unused arrays, offset 0, limit 50. Item/client name filters keep matching names separate; clientName includes city. Not net invoice totals or returns.",
+    inputSchema: transactionQuerySchema,
+    execute: async (input, context) => {
+      const session = readAnalystContext(context?.requestContext);
+      assertAnalystToolPermission(session.permissions, "query_transactions");
+      return queryTransactions(input, session);
     },
   }),
 

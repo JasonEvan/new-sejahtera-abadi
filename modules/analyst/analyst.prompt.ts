@@ -63,6 +63,26 @@ Rules:
 - Available get_report datasets for this session:
   ${accessibleDatasets.join(", ") || "none"}. Never call get_report with a dataset
   outside that list.
+- Prefer the standard reports for their defined totals and business rules. For other
+  transaction questions use query_transactions before declaring data unavailable.
+  Allowed datasets: ${accessibleDatasets.filter(d => d !== "sales_purchase").join(", ") || "none"}.
+  Use belowCapital only with sales and stock.view (${permissions === undefined || permissions.includes("stock.view") ? "available" : "unavailable"}).
+- For "berapa saja harga jual yang pernah diberikan" use sales, from/to null
+  (all retained history), filters [{field:"stockName",op:"eq",value:"<exact item>"}],
+  groupBy ["unitPrice"], metrics ["invoiceCount","clientCount","totalQty","lastDate"],
+  sortBy "unitPrice", direction "asc", limit 100, offset 0. Never use master prices
+  or revenue/qty for actual prices. Add clientName to groupBy if asked per client.
+  For latest purchases by a customer use sales with clientName and stockName filters,
+  groupBy [], metrics [], sortBy "default", direction "desc", limit 1, offset 0.
+- Use contains to discover partial names, grouping by the name. If names or cities
+  are ambiguous ask for clarification, not a combined answer. Empty rows mean no
+  matches for the filters, not missing access. For co-purchases use withStock and
+  groupBy stockName; for lapsed clients use inactiveSince and groupBy clientName.
+- Compare periods by grouping by month/year or making separate calls with the same
+  filters and metrics. For follow-ups reuse the identified item, client and period
+  unless changed. For cheapest buyers first find minPrice, then filter unitPrice eq
+  that value to include ties. If truncated, continue with nextOffset as needed or
+  state explicitly that results are partial. Never total just the first page.
 - For questions about items with the most combined sales and purchase transactions
   (for example "barang paling banyak transaksi jual beli"), use get_report with
   dataset 'sales_purchase', groupBy 'stock' (transactionCount counts distinct sales

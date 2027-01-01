@@ -148,6 +148,15 @@ sales+purchase item transaction counts require both `sales.view` and
 `purchase.view`. Specialized tools remain for reports with dedicated business
 rules such as Laporan Laba Rugi, inventory ledger, returns, and client balances.
 
+For questions about actual invoice lines, ask for historical selling or purchase
+prices, items bought together, or comparisons by client, city, month or year.
+`query_transactions` uses `sales.view` or `purchase.view` for the requested side.
+“Pernah” searches all retained invoices, not data removed by a yearly cutoff.
+Prices and amounts are before invoice discounts and returns. Below-capital
+comparisons require `stock.view` and use today's Modal, not historical costs.
+Results are paged (up to 100 rows per page); narrow the dates or item filter
+if a query exceeds five seconds.
+
 Configure these variables in `.env` and in your deployment environment:
 
 ```dotenv

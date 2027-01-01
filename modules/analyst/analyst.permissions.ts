@@ -2,6 +2,7 @@ import { AppError } from "@/lib/errors";
 
 export const ANALYST_TOOL_PERMISSIONS = {
   get_report: { anyOf: ["sales.view", "purchase.view"] },
+  query_transactions: { anyOf: ["sales.view", "purchase.view"] },
   get_profit_report: "profit-loss.view",
   get_receivables: "sales.payment.view",
   get_payables: "purchase.payment.view",

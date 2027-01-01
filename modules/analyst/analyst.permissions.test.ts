@@ -10,6 +10,7 @@ describe("analyst permissions", () => {
   it("maps each tool to an existing module permission", () => {
     expect(ANALYST_TOOL_PERMISSIONS).toEqual({
       get_report: { anyOf: ["sales.view", "purchase.view"] },
+      query_transactions: { anyOf: ["sales.view", "purchase.view"] },
       get_profit_report: "profit-loss.view",
       get_receivables: "sales.payment.view",
       get_payables: "purchase.payment.view",
@@ -25,6 +26,7 @@ describe("analyst permissions", () => {
   it("returns only tools allowed by the session permissions", () => {
     expect(getAllowedAnalystToolNames(["sales.view", "stock.view"])).toEqual([
       "get_report",
+      "query_transactions",
       "get_stock_levels",
     ]);
     expect(getAllowedAnalystToolNames([])).toEqual([]);
@@ -41,6 +43,7 @@ describe("analyst permissions", () => {
       ]),
     ).toEqual([
       "get_report",
+      "query_transactions",
       "get_sales_returns_report",
       "get_purchase_returns_report",
       "get_client_summary",
